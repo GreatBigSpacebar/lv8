@@ -42,7 +42,6 @@ kotlin {
             // --- Serialization ---
             implementation(libs.kotlinx.coroutines.core)
             // --- Coroutines ---
-
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

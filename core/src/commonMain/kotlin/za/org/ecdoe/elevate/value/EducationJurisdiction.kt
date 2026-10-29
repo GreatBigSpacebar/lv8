@@ -3,23 +3,32 @@ package za.org.ecdoe.elevate.value
 import kotlinx.serialization.Serializable
 
 /**
- * Represents the various administrative levels and geographical areas of
- * authority within the Department of Education.
+ * Represents administrative levels and geographical areas of authority within the Department of Education.
  *
- * This hierarchy includes specific educational districts, the central Head
- * Office, and individual Circuit Management Centers (CMC).
+ * This hierarchy includes central Head Office, specific education districts, and Circuit Management Centers (CMC).
  *
- * @property jurisdiction The descriptive name of the specific
- *    administrative area.
+ * Example:
+ * ```kotlin
+ * val district: EducationJurisdiction = EducationJurisdiction.District.ANE
+ * val isHeadOffice = district is EducationJurisdiction.HeadOffice
+ * ```
+ *
+ * @property jurisdiction The descriptive name of the specific administrative area.
  */
 @Serializable
 sealed class EducationJurisdiction(open val jurisdiction: String) {
 
+    /** Unspecified or undefined jurisdiction. */
+    data object Unspecified : EducationJurisdiction("unspecified")
 
     /** The central Head Office of the Department of Education. */
     data object HeadOffice : EducationJurisdiction("Head Office")
 
-    /** Represents a specific educational district within the province. */
+    /**
+     * Represents a specific educational district within the province.
+     *
+     * @property jurisdiction The full name of the district.
+     */
     sealed class District(override val jurisdiction: String) : EducationJurisdiction(jurisdiction) {
 
         /** Alfred Nzo East district. */
@@ -60,34 +69,53 @@ sealed class EducationJurisdiction(open val jurisdiction: String) {
     }
 
     /**
-     * A Circuit Management Center (CMC) representing a smaller administrative
-     * unit within a district.
+     * A Circuit Management Center (CMC) representing a local administrative unit within a district.
+     *
+     * @property jurisdiction The name of the Circuit Management Center.
      */
     data class CircuitManagementCenter(override val jurisdiction: String) :
         EducationJurisdiction(jurisdiction)
 
     companion object {
-        /** Categories of educational jurisdictions. */
+        /** Broad categories for grouping educational jurisdictions. */
         enum class Category {
-            District, HeadOffice, Circuit;
+            /** District-level administrative area. */
+            District,
+
+            /** Central Head Office administration. */
+            HeadOffice,
+
+            /** Circuit Management Center administration. */
+            Circuit,
+
+            /** Unspecified or unknown administrative category. */
+            Unspecified;
 
             companion object
 
-            /** Returns the [Category] for this [EducationJurisdiction]. */
+            /**
+             * Resolves the [Category] for an [EducationJurisdiction].
+             *
+             * Example:
+             * ```kotlin
+             * val category = with(EducationJurisdiction.Companion) {
+             *     EducationJurisdiction.District.ANE.category
+             * } // Category.District
+             * ```
+             */
             val EducationJurisdiction.category: Category
                 get() = when (this) {
                     is CircuitManagementCenter -> Circuit
                     is District -> District
                     is HeadOffice -> HeadOffice
+                    else -> Unspecified
                 }
         }
 
-        /** The maximum allowed length for a jurisdiction name. */
+        /** The maximum allowed character length for a jurisdiction name. */
         const val JurisdictionMaxLength = 60
-
     }
 }
 
 /** Type alias for [EducationJurisdiction]. */
 typealias Jurisdiction = EducationJurisdiction
-

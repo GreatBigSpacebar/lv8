@@ -1,6 +1,6 @@
 # Project Library Manifest
 
-Generated on: 2026-09-06T17:11:45.699667
+Generated on: 2026-10-29T10:03:01.964811400
 
 ## Module: :app
 *No external library dependencies.*
@@ -17,25 +17,35 @@ Generated on: 2026-09-06T17:11:45.699667
 - org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0
 
 ## Module: :server
-- Elevate.server:api:unspecified
-- Elevate.server:data:unspecified
-- Elevate.server:security:unspecified
 - Elevate:core:unspecified
 - ch.qos.logback:logback-classic:1.6.3
+- com.zaxxer:HikariCP:7.1.0
+- de.mkammerer:argon2-jvm:2.12
+- io.insert-koin:koin-compiler-plugin:1.1.0
 - io.insert-koin:koin-core:4.2.2
 - io.insert-koin:koin-ktor:4.2.2
 - io.insert-koin:koin-logger-slf4j:4.2.2
 - io.insert-koin:koin-test:4.2.2
 - io.ktor:ktor-bom:3.5.2
+- io.ktor:ktor-serialization-kotlinx-json:3.5.2
+- io.ktor:ktor-server-auth-jwt:3.5.2
+- io.ktor:ktor-server-auth:3.5.2
+- io.ktor:ktor-server-content-negotiation:3.5.2
 - io.ktor:ktor-server-core-jvm:3.5.2
 - io.ktor:ktor-server-netty-jvm:3.5.2
 - io.ktor:ktor-server-test-host-jvm:3.5.2
+- org.jetbrains.exposed:exposed-core:1.5.0
+- org.jetbrains.exposed:exposed-dao:1.5.0
+- org.jetbrains.exposed:exposed-jdbc:1.5.0
 - org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.10
 - org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.0
 - org.jetbrains.kotlin:kotlin-build-tools-impl:unspecified
 - org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.4.10
+- org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.4.10
 - org.jetbrains.kotlin:kotlin-test-junit:2.4.10
+- org.jetbrains.kotlin:kotlin-test:2.4.10
 - org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
+- org.postgresql:postgresql:42.7.10
 
 ## Module: :androidApp
 - Elevate.app:androidApp:unspecified
@@ -137,58 +147,4 @@ Generated on: 2026-09-06T17:11:45.699667
 - org.jetbrains.kotlin:kotlin-build-tools-impl:unspecified
 - org.jetbrains.kotlin:kotlin-compose-compiler-plugin-embeddable:2.4.10
 - org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.4.10
-
-## Module: :api
-- Elevate.server:security:unspecified
-- Elevate:core:unspecified
-- io.insert-koin:koin-core:4.2.2
-- io.insert-koin:koin-ktor:4.2.2
-- io.insert-koin:koin-logger-slf4j:4.2.2
-- io.insert-koin:koin-test:4.2.2
-- io.ktor:ktor-bom:3.5.2
-- io.ktor:ktor-serialization-kotlinx-json:3.5.2
-- io.ktor:ktor-server-content-negotiation:3.5.2
-- io.ktor:ktor-server-core-jvm:3.5.2
-- org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.10
-- org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.0
-- org.jetbrains.kotlin:kotlin-build-tools-impl:unspecified
-- org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.4.10
-- org.jetbrains.kotlin:kotlin-serialization-compiler-plugin-embeddable:2.4.10
-- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
-
-## Module: :data
-- Elevate.server:security:unspecified
-- Elevate:core:unspecified
-- ch.qos.logback:logback-classic:1.6.3
-- com.zaxxer:HikariCP:7.1.0
-- io.insert-koin:koin-compiler-plugin:1.1.0
-- io.insert-koin:koin-core:4.2.2
-- io.insert-koin:koin-ktor:4.2.2
-- io.insert-koin:koin-logger-slf4j:4.2.2
-- io.insert-koin:koin-test:4.2.2
-- org.jetbrains.exposed:exposed-core:1.5.0
-- org.jetbrains.exposed:exposed-dao:1.5.0
-- org.jetbrains.exposed:exposed-jdbc:1.5.0
-- org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.10
-- org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.0
-- org.jetbrains.kotlin:kotlin-build-tools-impl:unspecified
-- org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.4.10
-- org.jetbrains.kotlin:kotlin-test:2.4.10
-- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
-- org.postgresql:postgresql:42.7.10
-
-## Module: :security
-- Elevate:core:unspecified
-- de.mkammerer:argon2-jvm:2.12
-- io.insert-koin:koin-core:4.2.2
-- io.insert-koin:koin-ktor:4.2.2
-- io.insert-koin:koin-logger-slf4j:4.2.2
-- io.insert-koin:koin-test:4.2.2
-- io.ktor:ktor-server-auth-jwt:3.5.2
-- io.ktor:ktor-server-auth:3.5.2
-- org.jetbrains.kotlin:kotlin-build-tools-compat:2.4.10
-- org.jetbrains.kotlin:kotlin-build-tools-impl:2.4.0
-- org.jetbrains.kotlin:kotlin-build-tools-impl:unspecified
-- org.jetbrains.kotlin:kotlin-scripting-compiler-embeddable:2.4.10
-- org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0
 

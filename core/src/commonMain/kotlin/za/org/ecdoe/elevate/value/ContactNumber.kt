@@ -6,12 +6,17 @@ import kotlin.jvm.JvmInline
 /**
  * Represents a validated contact (telephone) number.
  *
- * This value class ensures that the provided string matches a valid
- * telephone number format (10-15 digits, optional '+' prefix) upon
- * initialization.
+ * Ensures that the provided string matches a valid telephone number format
+ * (10–15 digits, optional '+' prefix) upon initialization.
+ *
+ * Example:
+ * ```kotlin
+ * val contact = ContactNumber("+27821234567")
+ * val viaExtension = "0821234567".tel
+ * ```
  *
  * @property value The raw string representation of the contact number.
- * @throws IllegalArgumentException if the number format is invalid.
+ * @throws IllegalArgumentException If [value] does not match [TELEPHONE_NUMBER_REGEX_PATTERN].
  */
 @JvmInline
 @Serializable
@@ -25,7 +30,7 @@ value class ContactNumber(val value: String) {
     }
 
     companion object {
-        /** Regular expression for validating international telephone numbers. */
+        /** Regular expression for validating international telephone numbers (10–15 digits, optional '+' prefix). */
         const val TELEPHONE_NUMBER_REGEX_PATTERN = "^\\+?[0-9]{10,15}$"
     }
 }
@@ -33,11 +38,12 @@ value class ContactNumber(val value: String) {
 /**
  * Converts a [String] into a [ContactNumber].
  *
- * The string must be between 10 and 15 digits long and may optionally
- * start with a '+'.
+ * Example:
+ * ```kotlin
+ * val contact = "+27821234567".tel
+ * ```
  *
- * @throws IllegalArgumentException if the string does not match the
- *    expected contact number format.
+ * @throws IllegalArgumentException If the string does not match the expected contact number format.
  */
 val String.tel: ContactNumber
     get() = ContactNumber(this)
