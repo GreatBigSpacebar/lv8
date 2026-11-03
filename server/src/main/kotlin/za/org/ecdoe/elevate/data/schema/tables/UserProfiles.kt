@@ -3,13 +3,13 @@ package za.org.ecdoe.elevate.data.schema.tables
 import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.VarCharColumnType
-import za.org.ecdoe.elevate.value.Ethnicity
 import za.org.ecdoe.elevate.UserProfile
 import za.org.ecdoe.elevate.value.EducationJurisdiction
+import za.org.ecdoe.elevate.value.Ethnicity
 import za.org.ecdoe.elevate.value.Gender
 
 object UserProfiles : Table() {
-    val id = uuid(Columns.ID).uniqueIndex()
+    val id = uuid(Columns.ID).references(UserAccounts.id, onDelete = ReferenceOption.CASCADE)
 
     val first_names = array(Columns.FIRST_NAMES, VarCharColumnType(UserProfile.FirstNameMaxLength))
     val family_name = varchar(Columns.FAMILY_NAME, UserProfile.FamilyNameMaxLength)
@@ -30,12 +30,6 @@ object UserProfiles : Table() {
 
     override val primaryKey = PrimaryKey(id)
 
-    init {
-        foreignKey(
-            id to UserAccounts.id,
-            onDelete = ReferenceOption.CASCADE
-        )
-    }
 
     internal object Columns {
         const val ID = "id"

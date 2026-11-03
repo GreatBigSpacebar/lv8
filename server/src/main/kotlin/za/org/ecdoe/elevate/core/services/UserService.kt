@@ -1,23 +1,27 @@
 package za.org.ecdoe.elevate.core.services
 
-import za.org.ecdoe.elevate.aggregate.User
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserProfile
-import za.org.ecdoe.elevate.UserRepository
 import za.org.ecdoe.elevate.UserStatus
-import za.org.ecdoe.elevate.aggregate.isArchived
+import za.org.ecdoe.elevate.aggregate.User
+import za.org.ecdoe.elevate.data.repository.UserRepository
+import za.org.ecdoe.elevate.dto.UpdateProfileRequest
+import za.org.ecdoe.elevate.security.auth.password.PasswordHashProvider
 import za.org.ecdoe.elevate.value.Email
 import za.org.ecdoe.elevate.value.UserId
-import kotlin.time.Instant
+
 
 class UserService(
     private val userRepository: UserRepository,
-) {
+) : KoinComponent {
     // --- Query Operations ---
 
     suspend fun getUserById(id: UserId): User? {
         return userRepository.findById(id)
     }
+
     suspend fun getPasswordHashById(id: UserId): User? {
         return userRepository.findById(id)
     }
@@ -36,43 +40,10 @@ class UserService(
     }
 
 
-    suspend fun existsByEmail(email: Email): Boolean {
-        return userRepository.existsByEmail(email)
-    }
-
-    suspend fun existsByUsername(username: String): Boolean {
-        return userRepository.existsByUsername(username)
-    }
-
     // --- Command / Mutation Operations ---
 
-    suspend fun registerUser(
-        user: User,
-        passwordHash: String
-    ): Result<User> {
-        val validatedCredentials =
-            validateCredentials(user.credentials).getOrElse { return Result.failure(it) }
-        val validatedProfile = validateProfile(user.profile).getOrElse { return Result.failure(it) }
 
-        if (userRepository.existsByEmail(validatedCredentials.email)) {
-            return Result.failure(IllegalArgumentException("Email address ${validatedCredentials.email} already exists."))
-        }
-        if (userRepository.existsByUsername(validatedCredentials.username)) {
-            return Result.failure(IllegalArgumentException("Username ${validatedCredentials.username} already exists."))
-        }
-
-        val validatedUser = user.copy(
-            credentials = validatedCredentials,
-            profile = validatedProfile
-        )
-
-        return userRepository.create(validatedUser)
-    }
-
-
-
-
-    suspend fun updateProfile(id: UserId, updatedProfile: UserProfile): Result<User> {
+    suspend fun updateProfile(id: UserId, updatedProfile: UpdateProfileRequest): Result<User> {
         val existingUser = userRepository.findById(id) ?: return Result.failure(
             NoSuchElementException("User with ID '$id' not found.")
         )
@@ -81,91 +52,59 @@ class UserService(
             return Result.failure(IllegalStateException("Cannot modify an archived user."))
         }
 
-        val validatedProfile =
-            validateProfile(updatedProfile).getOrElse { return Result.failure(it) }
-        return userRepository.updateProfile(id, validatedProfile)
+        return Result.failure(IllegalArgumentException("change thie params")) // TODO : change the params
     }
 
-    suspend fun updateCredentials(id: UserId, updatedCredentials: UserCredentials): Result<User> {
-        val existingUser = userRepository.findById(id) ?: return Result.failure(
-            NoSuchElementException("User with ID '$id' not found.")
+    suspend fun updateCredentials(id: UserId, updatedCredentials: UserCredentials) {
+        userRepository.upsertAccount(
+            id = id,
+            username = updatedCredentials.username,
+            email = updatedCredentials.email,
         )
-
-        if (existingUser.isArchived()) {
-            return Result.failure(IllegalStateException("Cannot modify an archived user."))
-        }
-
-        val validatedCredentials =
-            validateCredentials(updatedCredentials).getOrElse { return Result.failure(it) }
-
-        if (existingUser.credentials.email != validatedCredentials.email &&
-            userRepository.existsByEmail(validatedCredentials.email)
-        ) {
-            return Result.failure(IllegalArgumentException("Email address ${validatedCredentials.email} already exists."))
-        }
-
-        if (existingUser.credentials.username != validatedCredentials.username &&
-            userRepository.existsByUsername(validatedCredentials.username)
-        ) {
-            return Result.failure(IllegalArgumentException("Username ${validatedCredentials.username} already exists."))
-        }
-
-        return userRepository.updateCredentials(id, validatedCredentials)
     }
 
     // --- Status & Lifecycle Operations ---
 
-    suspend fun updateUserStatus(id: UserId, status: UserStatus): Result<Unit> {
-        val user = userRepository.findById(id)
-            ?: return Result.failure(NoSuchElementException("User with ID '$id' not found."))
+    suspend fun updateUserStatus(id: UserId, status: UserStatus) {
 
-        if (user.status == status) return Result.success(Unit)
-
-        return userRepository.updateStatus(id, status)
+        userRepository.upsertAccount(status = status)
     }
 
-    suspend fun lockUser(id: UserId): Result<Unit> {
-        return updateUserStatus(id, UserStatus.Locked)
+    suspend fun lockUser(id: UserId) {
+        updateUserStatus(id, UserStatus.Locked)
     }
 
-    suspend fun suspendUser(id: UserId): Result<Unit> {
-        return updateUserStatus(id, UserStatus.Suspended)
+    suspend fun suspendUser(id: UserId) {
+        updateUserStatus(id, UserStatus.Suspended)
     }
 
-    suspend fun activateUser(id: UserId): Result<Unit> {
-        return updateUserStatus(id, UserStatus.Active)
+    suspend fun activateUser(id: UserId) {
+        updateUserStatus(id, UserStatus.Active)
     }
 
-    suspend fun archiveUser(id: UserId): Result<Unit> {
-        val user = userRepository.findById(id)
-            ?: return Result.failure(NoSuchElementException("User with ID '$id' not found."))
+    suspend fun archiveUser(id: UserId) {
 
-        if (user.isArchived()) return Result.success(Unit)
-
-        return userRepository.updateStatus(id, UserStatus.Archived)
+        updateUserStatus(id, UserStatus.Archived)
     }
 
-    suspend fun archiveUsers(ids: Set<UserId>): Result<Int> {
-        if (ids.isEmpty()) return Result.success(0)
-        return userRepository.archiveAll(ids)
-    }
-
-    suspend fun hardDeleteArchived(before: Instant): Result<Int> {
-        return userRepository.hardDeleteArchived(before)
+    suspend fun archiveUsers(ids: Set<UserId>) {
+        if (ids.isEmpty()) return
+        userRepository.archiveAll(ids)
     }
 
     // --- Validation Helpers ---
 
-    fun validateCredentials(credentials: UserCredentials): Result<UserCredentials> {
-        if (credentials.username.isBlank()) {
-            return Result.failure(IllegalArgumentException("Username cannot be blank."))
+    suspend fun validateCredentials(credentials: UserCredentials) {
+        require(credentials.username.isNotBlank()) {
+            "Username cannot be blank."
         }
-        if (credentials.username.length > 64) {
-            return Result.failure(IllegalArgumentException("Username exceeds maximum length of 64 characters."))
+        require(credentials.username.length < 65) {
+            "Username cannot exceed 64 characters."
         }
-        return Result.success(credentials)
+        userRepository.confirmUniqueCredentials(credentials)
     }
 
+    @Deprecated("needs an update, do not use.")
     fun validateProfile(profile: UserProfile): Result<UserProfile> {
         profile.firstNames.forEach { name ->
             if (name.length > UserProfile.FirstNameMaxLength) return Result.failure(
