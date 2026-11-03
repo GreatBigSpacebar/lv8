@@ -51,8 +51,10 @@ import kotlin.uuid.Uuid
  * ```
  *
  * @property id The unique identifier of the user (UUID v7).
- * @property credentials The account login credentials (username, primary email).
- * @property profile The personal, demographic, and professional profile details.
+ * @property credentials The account login credentials (username, primary
+ *    email).
+ * @property profile The personal, demographic, and professional profile
+ *    details.
  * @property status The current lifecycle status of the account.
  */
 @Serializable
@@ -70,7 +72,8 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
      * Filters out blank or empty entries and formats with space separation.
      *
      * Example:
-     * - First names `["Sipho", "John"]`, Family name `"Dlamini"` -> `"Sipho John Dlamini"`
+     * - First names `["Sipho", "John"]`, Family name `"Dlamini"` -> `"Sipho
+     *   John Dlamini"`
      */
     val fullName: String
         get() = (profile.firstNames.map { it.trim() } + profile.familyName)
@@ -133,12 +136,14 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
      *
      * @param firstNames Updated list of first names.
      * @param familyName Updated family/surname.
-     * @param dateOfBirth Updated date of birth (epoch timestamp in milliseconds).
+     * @param dateOfBirth Updated date of birth (epoch timestamp in
+     *    milliseconds).
      * @param ethnicity Updated demographic ethnicity value.
      * @param gender Updated gender specification.
      * @param isDisabled Updated disability status flag.
      * @param designation Updated professional designation/role.
-     * @param saceNumber Updated SACE (South African Council for Educators) registration number.
+     * @param saceNumber Updated SACE (South African Council for Educators)
+     *    registration number.
      * @param persalNumber Updated PERSAL government employee number.
      * @param jurisdiction Updated educational jurisdiction/district scope.
      * @param contactNumbers Updated list of contact phone numbers.
@@ -190,7 +195,8 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
      *
      * @param username Updated unique account username.
      * @param email Updated primary email address.
-     * @return A new [UserAggregate] instance containing the updated credentials.
+     * @return A new [UserAggregate] instance containing the updated
+     *    credentials.
      */
     fun withUpdatedCredentials(
         username: String? = null,
@@ -242,8 +248,8 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
         fun default(): UserAggregate {
             return UserAggregate(
                 id = UserId(Uuid.generateV7()),
-                credentials = UserCredentials(),
-                profile = UserProfile(),
+                credentials = UserCredentials.default(),
+                profile = UserProfile.default(),
                 status = UserStatus.Active,
             )
         }

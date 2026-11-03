@@ -8,8 +8,9 @@ import org.koin.core.context.GlobalContext.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.test.KoinTest
 import org.koin.test.get
-import za.org.ecdoe.elevate.di.dataModule
 import za.org.ecdoe.elevate.data.schema.SchemaEnvironment
+import za.org.ecdoe.elevate.di.applicationModule
+import za.org.ecdoe.elevate.di.dataModule
 import za.org.ecdoe.elevate.di.securityModule
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -21,7 +22,7 @@ class DatabaseConnectionTest : KoinTest {
     @BeforeTest
     fun setUp() {
         startKoin {
-            modules(securityModule(), dataModule(),serverModule())
+            modules(securityModule(), dataModule(), applicationModule())
         }
     }
 

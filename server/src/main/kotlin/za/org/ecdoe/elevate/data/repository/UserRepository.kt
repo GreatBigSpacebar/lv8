@@ -1,5 +1,8 @@
-package za.org.ecdoe.elevate
+package za.org.ecdoe.elevate.data.repository
 
+import za.org.ecdoe.elevate.Designation
+import za.org.ecdoe.elevate.UserCredentials
+import za.org.ecdoe.elevate.UserStatus
 import za.org.ecdoe.elevate.aggregate.User
 import za.org.ecdoe.elevate.value.Contact
 import za.org.ecdoe.elevate.value.Email
@@ -17,18 +20,23 @@ interface UserRepository {
 
     //    batch lookup
     suspend fun findByIds(ids: Set<UserId>): List<User>
-    suspend fun findByStatus(page: Int = 0): List<User>
+    suspend fun findByStatus(status: UserStatus, pageSize: Int, page: Int = 0): List<User>
+    //    validation
 
+    suspend fun getPasswordHash(id: UserId): String?
+
+    @Throws(IllegalArgumentException::class)
+    suspend fun confirmUniqueCredentials(credentials: UserCredentials): UserCredentials
 
     //    command operation
 
     suspend fun upsertAccount(
-        id: UserId?,
-        username: String?,
-        email: Email?,
-        passwordHash: String?,
-        status: UserStatus?,
-        updatePassword: Boolean?,
+        id: UserId? = null,
+        username: String? = null,
+        email: Email? = null,
+        passwordHash: String? = null,
+        status: UserStatus? = null,
+        updatePassword: Boolean? = null,
     )
 
     suspend fun upsertProfile(
@@ -51,10 +59,8 @@ interface UserRepository {
     )
 
     //    lifecycle management
-    suspend fun archiveAll(id: Set<UserId>): Result<Int>
-    suspend fun hardDeleteArchived(before: Instant): Result<Int>
+    suspend fun archiveAll(id: Set<UserId>): Int
+    suspend fun hardDeleteArchived(before: Instant): Int
 
 
-
-    suspend fun getPasswordHash(id: UserId): String?
 }
