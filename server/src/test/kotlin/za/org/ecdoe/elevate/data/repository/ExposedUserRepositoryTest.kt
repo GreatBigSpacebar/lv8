@@ -14,7 +14,6 @@ import org.koin.test.get
 import org.slf4j.LoggerFactory
 import za.org.ecdoe.elevate.Designation
 import za.org.ecdoe.elevate.UserCredentials
-import za.org.ecdoe.elevate.UserRepository
 import za.org.ecdoe.elevate.UserStatus
 import za.org.ecdoe.elevate.data.schema.SchemaEnvironment
 import za.org.ecdoe.elevate.data.schema.tables.UserAccounts

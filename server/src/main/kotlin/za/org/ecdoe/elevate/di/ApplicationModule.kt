@@ -2,7 +2,7 @@ package za.org.ecdoe.elevate.di
 
 import org.koin.core.qualifier.named
 import org.koin.dsl.module
-import za.org.ecdoe.elevate.UserRepository
+import za.org.ecdoe.elevate.data.repository.UserRepository
 import za.org.ecdoe.elevate.core.services.UserService
 
 

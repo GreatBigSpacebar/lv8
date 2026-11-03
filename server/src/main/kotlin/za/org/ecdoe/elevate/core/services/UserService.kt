@@ -118,9 +118,34 @@ class UserService(
 
         return Result.success(profile)
     }
-    suspend fun validatePasswordHash(){}
 
-    fun getToken(username: String) {
-        TODO("Not yet implemented")
-    }
+    suspend fun validatePassword(id: UserId, password: String): Boolean =
+        userRepository.findById(id)?.let {
+            val passwordHashProvider = get<PasswordHashProvider>()
+            return passwordHashProvider.verifyPassword(
+                userRepository.getPasswordHash(it.id)!!,
+                password
+            )
+        } ?: false
+
+
+    suspend fun validatePassword(username: String, password: String): Boolean =
+        userRepository.findByUsername(username)?.let {
+            val passwordHashProvider = get<PasswordHashProvider>()
+            return passwordHashProvider.verifyPassword(
+                userRepository.getPasswordHash(it.id)!!,
+                password
+            )
+        } ?: false
+
+    suspend fun validatePassword(email: Email, password: String): Boolean =
+        userRepository.findByEmail(email)?.let {
+            val passwordHashProvider = get<PasswordHashProvider>()
+            return passwordHashProvider.verifyPassword(
+                userRepository.getPasswordHash(it.id)!!,
+                password
+            )
+        } ?: false
+
+    private suspend fun getToken(userId: UserId): String? = userRepository.getPasswordHash(userId)
 }
