@@ -5,17 +5,6 @@ import kotlin.jvm.JvmInline
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-/**
- * Represents a unique identifier for a user.
- *
- * This value class wraps a [Uuid] to provide type safety for user
- * IDs throughout the system. By default, it generates a UUID v7
- * (time-ordered).
- *
- * @property value The underlying [Uuid] value.
- * @throws IllegalArgumentException if the UUID string representation is
- *    blank.
- */
 @Serializable
 @JvmInline
 value class UserId @OptIn(ExperimentalUuidApi::class) constructor(val value: Uuid = Uuid.generateV7()) {
@@ -23,21 +12,14 @@ value class UserId @OptIn(ExperimentalUuidApi::class) constructor(val value: Uui
         require(value.toString().isNotBlank()) { "UserId cannot be blank" }
     }
 
-    /** Returns the UUID formatted as a hexadecimal string with dashes. */
-    override fun toString(): String {
-        return value.toHexDashString()
-    }
+    override fun toString(): String = value.toHexDashString()
 
     companion object {
+        @OptIn(ExperimentalUuidApi::class)
         fun fromString(uuidString: String) = UserId(Uuid.parse(uuidString))
     }
 }
 
-/**
- * Converts a [String] into a [UserId].
- *
- * @throws IllegalArgumentException if the string is not a valid UUID
- *    format.
- */
+@OptIn(ExperimentalUuidApi::class)
 val String.uid
     get() = UserId(Uuid.parse(this))

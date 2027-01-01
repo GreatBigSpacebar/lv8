@@ -6,8 +6,8 @@ import io.ktor.server.application.install
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import za.org.ecdoe.elevate.serialization.Codec
 
-
-fun Application.configureContentNegotiation() = install(ContentNegotiation) {
-    json(Codec.jsonCodec)
+fun Application.configureContentNegotiation() {
+    install(ContentNegotiation) {
+        json(Codec.jsonCodec)
+    }
 }
-

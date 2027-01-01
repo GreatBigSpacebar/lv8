@@ -9,7 +9,6 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room3)
     alias(libs.plugins.koin.compiler)
-
 }
 
 kotlin {
@@ -19,7 +18,8 @@ kotlin {
         browser()
     }
 
-    @OptIn(ExperimentalWasmDsl::class) wasmJs {
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
         browser()
     }
 
@@ -37,18 +37,12 @@ kotlin {
         withHostTest {
             isIncludeAndroidResources = true
         }
-        withDeviceTestBuilder {
-            sourceSetTreeName = "test"
-        }.configure {
-            instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        }
     }
 
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
-// --- Default ---
             implementation(libs.androidx.sqlite.bundled.android)
             implementation(libs.androidx.room3.runtime.android)
             implementation(libs.androidx.room3.sqlite.wrapper)
@@ -64,18 +58,13 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.androidx.lifecycle.viewmodelCompose)
             implementation(libs.androidx.lifecycle.runtimeCompose)
-// --- Default ---
             implementation(libs.androidx.room3.runtime)
-//            --- Room ---
             implementation(libs.koin.core)
             implementation(libs.koin.annotations)
             implementation(libs.koin.compose)
             implementation(libs.koin.viewmodel)
-//            --- Koin ---
             implementation(libs.jetbrains.navigation3.ui)
             implementation(libs.jetbrains.navigation3.lifecycle.viewmodel)
-//            --- Compose Navigation 3
-
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -93,21 +82,18 @@ kotlin {
 
 dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
-//    --- Default ---
     add("kspAndroid", libs.androidx.room3.compiler)
     add("kspJvm", libs.androidx.room3.compiler)
     add("kspJs", libs.androidx.room3.compiler)
     add("kspWasmJs", libs.androidx.room3.compiler)
-//    --- Room ---
-
 }
 
-room3{
+room3 {
     schemaDirectory("$projectDir/schemas")
 }
 
-koinCompiler{
-    userLogs=true
-    debugLogs=false
-    unsafeDslChecks=true
+koinCompiler {
+    userLogs = true
+    debugLogs = false
+    unsafeDslChecks = true
 }

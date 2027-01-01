@@ -1,33 +1,31 @@
 package za.org.ecdoe.elevate.security.auth.password
 
 import de.mkammerer.argon2.Argon2
-import kotlin.time.Clock
 
-@Suppress("Classname")
-class PasswordHasher_Argon2 internal constructor(private val argon2: Argon2) :
-    PasswordHashProvider {
+class PasswordHasher_Argon2(
+    private val argon2: Argon2,
+    private val iterations: Int = 3,
+    private val memoryKiB: Int = 65536,
+    private val parallelism: Int = 1,
+) : PasswordHashProvider {
 
-    override fun generateHash(password: String): String {
-        val passwordChars = password.toCharArray()
-        try {
-            return argon2.hash(ITERATIONS, MEMORY_KIB, PARALLELISM, passwordChars)
+    override fun hashPassword(plainPassword: String): String {
+        val chars = plainPassword.toCharArray()
+        return try {
+            argon2.hash(iterations, memoryKiB, parallelism, chars)
         } finally {
-            argon2.wipeArray(passwordChars)
+            argon2.wipeArray(chars)
         }
     }
 
-    override fun verifyPassword(hash: String, password: String): Boolean {
-        val passwordChars = password.toCharArray()
-        try {
-            return argon2.verify(hash, passwordChars)
+    override fun verifyPassword(hash: String, plainPassword: String): Boolean {
+        val chars = plainPassword.toCharArray()
+        return try {
+            argon2.verify(hash, chars)
+        } catch (_: Exception) {
+            false
         } finally {
-            argon2.wipeArray(passwordChars)
+            argon2.wipeArray(chars)
         }
-    }
-
-    companion object {
-        private const val ITERATIONS = 3
-        private const val MEMORY_KIB = 65536 // 64 MB
-        private const val PARALLELISM = 2
     }
 }

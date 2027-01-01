@@ -1,4 +1,5 @@
 rootProject.name = "Elevate"
+enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 pluginManagement {
     repositories {
@@ -27,14 +28,9 @@ dependencyResolutionManagement {
     }
     versionCatalogs {
         create("jetbrainsExposed") {
-            from("org.jetbrains.exposed:exposed-version-catalog:1.5.0")
+            from(files("gradle/exposed.versions.toml"))
         }
     }
-
-}
-
-plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
 include(":app:androidApp")

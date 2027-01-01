@@ -3,17 +3,21 @@ package za.org.ecdoe.elevate.data.schema
 import org.jetbrains.exposed.v1.core.Schema
 
 object SchemaEnvironment {
-
     private const val PGSQL_DRIVER = "org.postgresql.Driver"
     const val DRIVER = PGSQL_DRIVER
-    val USERNAME = System.getenv("PGSQL_USR") ?: "elevate_server"
-    val PASSWORD = System.getenv("PGSQL_PW") ?: "Ytg!65F@"
-    val DB_URL = System.getenv("PGSQL_URL") ?: "jdbc:postgresql://localhost:5432/elevate"
-    val SCHEMA_OWNR = System.getenv("SCHEMA_OWNR") ?: USERNAME
-    val SCHEMA_NAME = System.getenv("SCHEMA_NAME") ?: "dev"
+
+    val DB_URL: String? = System.getenv("PGSQL_URL")?.takeIf { it.isNotBlank() }
+    val USERNAME: String = System.getenv("PGSQL_USR")?.takeIf { it.isNotBlank() } ?: "elevate_server"
+    val PASSWORD: String? = System.getenv("PGSQL_PW")?.takeIf { it.isNotBlank() }
+    val SCHEMA_OWNR: String = System.getenv("SCHEMA_OWNR")?.takeIf { it.isNotBlank() } ?: USERNAME
+    val SCHEMA_NAME: String = System.getenv("SCHEMA_NAME")?.takeIf { it.isNotBlank() } ?: "dev"
+
+    /** True only when both PGSQL_URL and PGSQL_PW are supplied via environment variables. */
+    val isPostgresConfigured: Boolean
+        get() = DB_URL != null && PASSWORD != null
+
     val SCHEMA = Schema(
         name = SCHEMA_NAME,
         authorization = SCHEMA_OWNR,
-        password = PASSWORD,
     )
 }

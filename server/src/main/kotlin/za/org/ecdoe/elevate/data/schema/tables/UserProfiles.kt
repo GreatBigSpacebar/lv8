@@ -8,7 +8,7 @@ import za.org.ecdoe.elevate.value.EducationJurisdiction
 import za.org.ecdoe.elevate.value.Ethnicity
 import za.org.ecdoe.elevate.value.Gender
 
-object UserProfiles : Table() {
+object UserProfiles : Table("user_profiles") {
     val id = uuid(Columns.ID).references(UserAccounts.id, onDelete = ReferenceOption.CASCADE)
 
     val first_names = array(Columns.FIRST_NAMES, VarCharColumnType(UserProfile.FirstNameMaxLength))
@@ -30,24 +30,19 @@ object UserProfiles : Table() {
 
     override val primaryKey = PrimaryKey(id)
 
-
     internal object Columns {
         const val ID = "id"
         const val FIRST_NAMES = "first_names"
         const val FAMILY_NAME = "family_name"
-
         const val DATE_OF_BIRTH = "date_of_birth"
         const val ETHNICITY = "ethnicity"
         const val GENDER = "gender"
         const val DISABILITY = "disability"
-
         const val DESIGNATION = "designation"
         const val SACE_NUMBER = "sace_number"
         const val PERSAL_NUMBER = "persal_number"
         const val JURISDICTION = "jurisdiction"
-
         const val CONTACT_NUMBERS = "contact_numbers"
         const val CONTACT_EMAILS = "contact_emails"
-
     }
 }

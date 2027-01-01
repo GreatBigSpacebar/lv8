@@ -37,22 +37,11 @@ kotlin {
 
     sourceSets {
         commonMain.dependencies {
-            // put your Multiplatform dependencies here
             implementation(libs.kotlinx.serialization.json)
-            // --- Serialization ---
             implementation(libs.kotlinx.coroutines.core)
-            // --- Coroutines ---
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }
-        jvmMain.dependencies {
-        }
-        webMain.dependencies {
-
-        }
     }
-}
-
-dependencies {
 }

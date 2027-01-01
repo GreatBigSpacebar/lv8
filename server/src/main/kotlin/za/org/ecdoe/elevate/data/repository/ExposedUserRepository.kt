@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.stringParam
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -13,7 +14,6 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
 import org.jetbrains.exposed.v1.jdbc.update
-import org.koin.core.component.KoinComponent
 import za.org.ecdoe.elevate.Designation
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserProfile
@@ -21,6 +21,8 @@ import za.org.ecdoe.elevate.UserStatus
 import za.org.ecdoe.elevate.aggregate.User
 import za.org.ecdoe.elevate.data.schema.tables.UserAccounts
 import za.org.ecdoe.elevate.data.schema.tables.UserProfiles
+import za.org.ecdoe.elevate.dto.UserDirectoryPageResponse
+import za.org.ecdoe.elevate.throwable.UserDomainError
 import za.org.ecdoe.elevate.value.Contact
 import za.org.ecdoe.elevate.value.EducationJurisdiction
 import za.org.ecdoe.elevate.value.Email
@@ -33,163 +35,124 @@ import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
-/**
- * Exposed ORM implementation of the [UserRepository] interface.
- *
- * This class provides database access and persistence operations for user
- * accounts and profile details using JetBrains Exposed framework over
- * JDBC.
- *
- * It manages two joined underlying tables:
- * - [UserAccounts]: Authentication credentials, password hash, status, and
- *   account timestamps.
- * - [UserProfiles]: Personal identity, demographic, designation,
- *   jurisdiction, and contact records.
- *
- * All operations interacting with the database are executed within
- * explicit Exposed [transaction] blocks.
- *
- * @property db The Exposed [Database] instance where SQL operations are
- *    executed.
- */
-internal class ExposedUserRepository(private val db: Database) : UserRepository, KoinComponent {
+internal class ExposedUserRepository(private val db: Database) : UserRepository {
 
-    /**
-     * Retrieves a complete [User] domain aggregate by its unique [UserId].
-     *
-     * Performs a left join between [UserAccounts] and [UserProfiles] tables to
-     * fetch both account and profile metadata in a single SQL query.
-     *
-     * @param id The unique [UserId] of the target user.
-     * @return The matched [User] domain object, or `null` if no account exists
-     *    with the specified ID.
-     */
     override suspend fun findById(id: UserId): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.id eq id.value }
+        (UserAccounts leftJoin UserProfiles).selectAll()
+            .where { UserAccounts.id eq id.value }
             .singleOrNull()?.toUser()
     }
 
-    /**
-     * Retrieves a [User] domain aggregate by primary account [Email].
-     *
-     * Performs a left join search matching [UserAccounts.email].
-     *
-     * @param email The primary account [Email] address to search for.
-     * @return The matched [User], or `null` if no user account matches the
-     *    email.
-     */
     override suspend fun findByEmail(email: Email): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.email eq email.value }
+        (UserAccounts leftJoin UserProfiles).selectAll()
+            .where { UserAccounts.email eq email.value }
             .singleOrNull()?.toUser()
     }
 
-    /**
-     * Retrieves a [User] domain aggregate by unique account username.
-     *
-     * Performs a left join search matching [UserAccounts.username].
-     *
-     * @param username The exact username string to look up.
-     * @return The matched [User], or `null` if no user account matches the
-     *    username.
-     */
     override suspend fun findByUsername(username: String): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.username eq username }
+        (UserAccounts leftJoin UserProfiles).selectAll()
+            .where { UserAccounts.username eq username }
             .singleOrNull()?.toUser()
     }
 
-    /**
-     * Retrieves a list of [User] aggregates matching a set of [UserId]s in a
-     * batch query.
-     *
-     * Returns an empty list immediately if [ids] is empty to prevent
-     * unnecessary SQL execution.
-     *
-     * @param ids Set of unique [UserId] identifiers to query.
-     * @return List of matching [User] domain objects found in the database.
-     */
     override suspend fun findByIds(ids: Set<UserId>): List<User> = transaction(db) {
         if (ids.isEmpty()) return@transaction emptyList()
         val uuids = ids.map { it.value }
-        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.id inList uuids }
+        (UserAccounts leftJoin UserProfiles).selectAll()
+            .where { UserAccounts.id inList uuids }
             .map { it.toUser() }
     }
 
-    /**
-     * Queries users by their lifecycle [UserStatus] with offset-based
-     * pagination support.
-     *
-     * @param status The target [UserStatus] filter (e.g. [UserStatus.Active],
-     *    [UserStatus.Archived]).
-     * @param pageSize Maximum number of records to return per page.
-     * @param page Zero-based page index (defaults to `0`).
-     * @return List of [User] aggregates matching the status filter for the
-     *    requested page segment.
-     */
     override suspend fun findByStatus(status: UserStatus, pageSize: Int, page: Int): List<User> =
         transaction(db) {
-            (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.status eq status }
-                .limit(pageSize).offset((page.coerceAtLeast(0) * pageSize).toLong())
+            (UserAccounts leftJoin UserProfiles).selectAll()
+                .where { UserAccounts.status eq status }
+                .limit(pageSize)
+                .offset((page.coerceAtLeast(0) * pageSize).toLong())
                 .map { it.toUser() }
         }
 
-    /**
-     * Validates that the provided [UserCredentials] (username and email) do
-     * not conflict with existing records.
-     *
-     * Checks both primary account emails ([UserAccounts.email]), secondary
-     * contact emails ([UserProfiles.contact_emails]), and account usernames
-     * ([UserAccounts.username]).
-     *
-     * @param credentials The [UserCredentials] containing username and email
-     *    to validate.
-     * @return The validated [credentials] instance if unique.
-     * @throws IllegalArgumentException If either the email address or username
-     *    already exists in the database.
-     */
-    @Throws(IllegalArgumentException::class)
-    override suspend fun confirmUniqueCredentials(credentials: UserCredentials): UserCredentials {
-        var usernameAppearances: Long = 0
-        var emailAppearances: Long = 0
+    override suspend fun findDirectory(
+        query: String?,
+        status: UserStatus?,
+        designation: Designation?,
+        jurisdiction: String?,
+        pageSize: Int,
+        page: Int,
+    ): UserDirectoryPageResponse = transaction(db) {
+        val base = (UserAccounts leftJoin UserProfiles).selectAll()
+            .let { if (status != null) it.where { UserAccounts.status eq status } else it }
+            .map { it.toUser() }
+
+        val needle = query?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+        val jurFilter = jurisdiction?.trim()?.takeIf { it.isNotEmpty() }
+
+        val filtered = base.filter { user ->
+            val matchesDesignation = designation == null || user.profile.designation == designation
+            val matchesJurisdiction = jurFilter == null || user.profile.jurisdiction.jurisdiction == jurFilter
+            val matchesQuery = needle == null ||
+                user.fullName.lowercase().contains(needle) ||
+                user.credentials.username.lowercase().contains(needle) ||
+                user.credentials.email.value.lowercase().contains(needle) ||
+                (user.profile.saceNumber?.lowercase()?.contains(needle) == true) ||
+                (user.profile.persalNumber?.lowercase()?.contains(needle) == true)
+            matchesDesignation && matchesJurisdiction && matchesQuery
+        }
+
+        val safePageSize = pageSize.coerceIn(1, 100)
+        val safePage = page.coerceAtLeast(0)
+        val start = (safePage * safePageSize).coerceAtMost(filtered.size)
+        val end = (start + safePageSize).coerceAtMost(filtered.size)
+
+        UserDirectoryPageResponse(
+            items = filtered.subList(start, end),
+            total = filtered.size,
+            page = safePage,
+            page_size = safePageSize,
+        )
+    }
+
+    override suspend fun getAccountMetadata(id: UserId): Triple<Long, Long, Boolean>? = transaction(db) {
+        UserAccounts.selectAll()
+            .where { UserAccounts.id eq id.value }
+            .singleOrNull()
+            ?.let {
+                Triple(
+                    it[UserAccounts.ts_created],
+                    it[UserAccounts.ts_updated],
+                    it[UserAccounts.update_password],
+                )
+            }
+    }
+
+    override suspend fun confirmUniqueCredentials(
+        credentials: UserCredentials,
+        excludeUserId: UserId?,
+    ): UserCredentials {
+        var usernameAppearances = 0L
+        var emailAppearances = 0L
+
         transaction(db) {
             emailAppearances = UserAccounts.selectAll().where {
-                UserAccounts.email eq credentials.email.value
+                val eqEmail = UserAccounts.email eq credentials.email.value
+                if (excludeUserId != null) eqEmail and (UserAccounts.id neq excludeUserId.value) else eqEmail
             }.count() + UserProfiles.selectAll().where {
-                stringParam(credentials.email.value) eq anyFrom(UserProfiles.contact_emails)
+                val eqContactEmail = stringParam(credentials.email.value) eq anyFrom(UserProfiles.contact_emails)
+                if (excludeUserId != null) eqContactEmail and (UserProfiles.id neq excludeUserId.value) else eqContactEmail
             }.count()
 
             usernameAppearances = UserAccounts.selectAll().where {
-                UserAccounts.username eq credentials.username
+                val eqUser = UserAccounts.username eq credentials.username
+                if (excludeUserId != null) eqUser and (UserAccounts.id neq excludeUserId.value) else eqUser
             }.count()
         }
 
-        require(emailAppearances == 0L) { "The email address provided already exists" }
-        require(usernameAppearances == 0L) { "The username provided already exists" }
+        if (emailAppearances > 0L) throw UserDomainError.EmailAlreadyExists(credentials.email)
+        if (usernameAppearances > 0L) throw UserDomainError.UsernameAlreadyExists(credentials.username)
 
         return credentials
     }
 
-    /**
-     * Creates or updates a record in the [UserAccounts] database table.
-     *
-     * If an [id] is provided and an existing account is updated, only non-null
-     * parameters supplied are overwritten. If no existing row is updated (or
-     * [id] is null), a new user account row is inserted.
-     *
-     * @param id Optional [UserId] of the target account. If provided and
-     *    found, an update is performed.
-     * @param username Account login username. Required when creating a new
-     *    record.
-     * @param email Primary account [Email]. Required when creating a new
-     *    record.
-     * @param passwordHash Secure hashed password string. Required when
-     *    creating a new record.
-     * @param status Account lifecycle [UserStatus]. Required when creating a
-     *    new record.
-     * @param updatePassword Optional flag indicating if password reset is
-     *    forced on next sign in.
-     * @throws IllegalArgumentException If mandatory parameters are missing
-     *    during account insertion.
-     */
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun upsertAccount(
         id: UserId?,
@@ -198,74 +161,42 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
         passwordHash: String?,
         status: UserStatus?,
         updatePassword: Boolean?,
-    ) {
-        transaction(db) {
-            val now = Clock.System.now().epochSeconds
+    ): UserId = transaction(db) {
+        val now = Clock.System.now().epochSeconds
 
-            val updated = id?.let { uid ->
-                UserAccounts.update({ UserAccounts.id eq uid.value }) { updateStatement ->
-
-                    email?.let {
-                        updateStatement[UserAccounts.email] = it.value
-                    }
-                    username?.let {
-                        updateStatement[UserAccounts.username] = it
-                    }
-                    passwordHash?.let {
-                        updateStatement[UserAccounts.hash] = it
-                    }
-                    status?.let {
-                        updateStatement[UserAccounts.status] = it
-                    }
-                    updatePassword?.let {
-                        updateStatement[UserAccounts.update_password] = it
-                    }
-
-                    updateStatement[UserAccounts.ts_updated] = now
-                }
-            } ?: 0
-
-            if (updated == 0) {
-                UserAccounts.insert {
-
-                    require(email != null)
-                    require(username != null)
-                    require(passwordHash != null)
-                    it[UserAccounts.id] = id?.value ?: Uuid.generateV7()
-                    it[UserAccounts.email] = email.value
-                    it[UserAccounts.username] = username
-                    it[UserAccounts.hash] = passwordHash
-                    it[UserAccounts.status] = status ?: UserStatus.Active
-
-                }
+        val updated = id?.let { uid ->
+            UserAccounts.update({ UserAccounts.id eq uid.value }) { stmt ->
+                email?.let { stmt[UserAccounts.email] = it.value }
+                username?.let { stmt[UserAccounts.username] = it }
+                passwordHash?.let { stmt[UserAccounts.hash] = it }
+                status?.let { stmt[UserAccounts.status] = it }
+                updatePassword?.let { stmt[UserAccounts.update_password] = it }
+                stmt[UserAccounts.ts_updated] = now
             }
+        } ?: 0
+
+        if (updated > 0 && id != null) {
+            id
+        } else {
+            require(email != null) { "Email is required when creating a new account." }
+            require(username != null) { "Username is required when creating a new account." }
+            require(passwordHash != null) { "Password hash is required when creating a new account." }
+
+            val newUuid = id?.value ?: Uuid.generateV7()
+            UserAccounts.insert {
+                it[UserAccounts.id] = newUuid
+                it[UserAccounts.email] = email.value
+                it[UserAccounts.username] = username
+                it[UserAccounts.hash] = passwordHash
+                it[UserAccounts.status] = status ?: UserStatus.Active
+                it[UserAccounts.update_password] = updatePassword ?: false
+                it[UserAccounts.ts_created] = now
+                it[UserAccounts.ts_updated] = now
+            }
+            UserId(newUuid)
         }
     }
 
-    /**
-     * Creates or updates a personal profile record in the [UserProfiles] table
-     * for the given user.
-     *
-     * Verifies that a corresponding [UserAccounts] row exists before
-     * performing updates or inserts.
-     *
-     * @param userId The [UserId] linking the profile to its account.
-     * @param firstNames List of first/given names.
-     * @param familyName Family name or surname.
-     * @param date_of_birth Epoch timestamp in milliseconds for date of birth.
-     * @param ethnicity Demographic [Ethnicity] classification.
-     * @param gender [Gender] identification.
-     * @param is_disabled Registered disability status flag.
-     * @param designation Professional role [Designation].
-     * @param sace_number South African Council for Educators registration
-     *    number.
-     * @param persal_number PERSAL government employee salary number.
-     * @param jurisdiction Educational administrative [Jurisdiction] area.
-     * @param contacts List of telephone contact numbers.
-     * @param emails List of secondary contact email addresses.
-     * @throws IllegalArgumentException If the target user account does not
-     *    exist or required fields are omitted on insert.
-     */
     override suspend fun upsertProfile(
         userId: UserId,
         firstNames: List<String>?,
@@ -279,72 +210,65 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
         persal_number: String?,
         jurisdiction: Jurisdiction?,
         contacts: List<Contact>?,
-        emails: List<Email>?
+        emails: List<Email>?,
     ) {
         transaction(db) {
+            require(UserAccounts.selectAll().where { UserAccounts.id eq userId.value }.count() > 0L) {
+                "Attempting to create profile for an account that does not exist."
+            }
 
-            require(UserAccounts.selectAll().where { UserAccounts.id eq userId.value }
-                .count() > 0L) { "Attempting to create profile for an account that does not exist. [@param: `userId`]" }
+            if (!sace_number.isNullOrBlank()) {
+                val conflict = UserProfiles.selectAll().where {
+                    (UserProfiles.sace_number eq sace_number) and (UserProfiles.id neq userId.value)
+                }.count()
+                if (conflict > 0L) throw UserDomainError.IdentifierAlreadyExists("SACE number", sace_number)
+            }
+            if (!persal_number.isNullOrBlank()) {
+                val conflict = UserProfiles.selectAll().where {
+                    (UserProfiles.persal_number eq persal_number) and (UserProfiles.id neq userId.value)
+                }.count()
+                if (conflict > 0L) throw UserDomainError.IdentifierAlreadyExists("PERSAL number", persal_number)
+            }
 
-            val updated = UserProfiles.update({ UserProfiles.id eq userId.value }) { statement ->
-                statement[UserProfiles.id] = userId.value
-                firstNames?.let { statement[UserProfiles.first_names] = it }
-                familyName?.let { statement[UserProfiles.family_name] = it }
-                date_of_birth?.let { statement[UserProfiles.date_of_birth] = it }
-                gender?.let { statement[UserProfiles.gender] = it }
-                ethnicity?.let { statement[UserProfiles.ethnicity] = it }
-                is_disabled?.let { statement[UserProfiles.is_disabled] = it }
-                designation?.let { statement[UserProfiles.designation] = it.value }
-                sace_number?.let { statement[UserProfiles.sace_number] = it }
-                persal_number?.let { statement[UserProfiles.persal_number] = it }
-                jurisdiction?.let { statement[UserProfiles.jurisdiction] = it.jurisdiction }
-                contacts?.let { statement[UserProfiles.contact_numbers] = it.map { c -> c.value } }
-                emails?.let { statement[UserProfiles.contact_emails] = it.map { e -> e.value } }
+            val updated = UserProfiles.update({ UserProfiles.id eq userId.value }) { stmt ->
+                firstNames?.let { stmt[UserProfiles.first_names] = it }
+                familyName?.let { stmt[UserProfiles.family_name] = it }
+                date_of_birth?.let { stmt[UserProfiles.date_of_birth] = it }
+                gender?.let { stmt[UserProfiles.gender] = it }
+                ethnicity?.let { stmt[UserProfiles.ethnicity] = it }
+                is_disabled?.let { stmt[UserProfiles.is_disabled] = it }
+                designation?.let { stmt[UserProfiles.designation] = it.value }
+                if (sace_number != null) stmt[UserProfiles.sace_number] = sace_number.ifBlank { null }
+                if (persal_number != null) stmt[UserProfiles.persal_number] = persal_number.ifBlank { null }
+                jurisdiction?.let { stmt[UserProfiles.jurisdiction] = it.jurisdiction }
+                contacts?.let { stmt[UserProfiles.contact_numbers] = it.map { c -> c.value } }
+                emails?.let { stmt[UserProfiles.contact_emails] = it.map { e -> e.value } }
             }
 
             if (updated == 0) {
-                require(firstNames != null) { "First names are required when creating a new profile." }
-                require(familyName != null) { "Family name is required when creating a new profile." }
-                require(date_of_birth != null) { "Date of birth is required when creating a new profile." }
-                require(ethnicity != null) { "Ethnicity is required when creating a new profile." }
-                require(gender != null) { "Gender is required when creating a new profile." }
-                require(is_disabled != null) { "Disability status is required when creating a new profile." }
-                require(designation != null) { "Designation is required when creating a new profile." }
-                require(sace_number != null) { "SACE number is required when creating a new profile." }
-                require(persal_number != null) { "PERSAL number is required when creating a new profile." }
-                require(jurisdiction != null) { "Jurisdiction is required when creating a new profile." }
-
-                UserProfiles.insert { statement ->
-                    statement[UserProfiles.id] = userId.value
-                    statement[UserProfiles.first_names] = firstNames
-                    statement[UserProfiles.family_name] = familyName
-                    statement[UserProfiles.date_of_birth] = date_of_birth
-                    statement[UserProfiles.gender] = gender
-                    statement[UserProfiles.ethnicity] = ethnicity
-                    statement[UserProfiles.is_disabled] = is_disabled
-                    statement[UserProfiles.designation] = designation.value
-                    statement[UserProfiles.sace_number] = sace_number
-                    statement[UserProfiles.persal_number] = persal_number
-                    statement[UserProfiles.jurisdiction] = jurisdiction.jurisdiction
-                    contacts?.let {
-                        statement[UserProfiles.contact_numbers] = it.map { c -> c.value }
-                    }
-                    emails?.let { statement[UserProfiles.contact_emails] = it.map { e -> e.value } }
+                UserProfiles.insert { stmt ->
+                    stmt[UserProfiles.id] = userId.value
+                    stmt[UserProfiles.first_names] = firstNames ?: emptyList()
+                    stmt[UserProfiles.family_name] = familyName ?: ""
+                    stmt[UserProfiles.date_of_birth] = date_of_birth ?: Clock.System.now().epochSeconds
+                    stmt[UserProfiles.gender] = gender ?: Gender.Other
+                    stmt[UserProfiles.ethnicity] = ethnicity ?: Ethnicity.Other
+                    stmt[UserProfiles.is_disabled] = is_disabled ?: false
+                    stmt[UserProfiles.designation] = (designation ?: Designation.Unspecified).value
+                    stmt[UserProfiles.sace_number] = sace_number?.ifBlank { null }
+                    stmt[UserProfiles.persal_number] = persal_number?.ifBlank { null }
+                    stmt[UserProfiles.jurisdiction] = jurisdiction?.jurisdiction
+                    stmt[UserProfiles.contact_numbers] = contacts?.map { c -> c.value } ?: emptyList()
+                    stmt[UserProfiles.contact_emails] = emails?.map { e -> e.value } ?: emptyList()
                 }
+            }
+
+            UserAccounts.update({ UserAccounts.id eq userId.value }) {
+                it[UserAccounts.ts_updated] = Clock.System.now().epochSeconds
             }
         }
     }
 
-
-    /**
-     * Bulk updates account status to [UserStatus.Archived] for a set of user
-     * IDs.
-     *
-     * Sets `ts_updated` to current system epoch time.
-     *
-     * @param id Set of [UserId]s to archive.
-     * @return The total number of user records modified in the database.
-     */
     override suspend fun archiveAll(id: Set<UserId>): Int {
         if (id.isEmpty()) return 0
         val uuids = id.map { it.value }
@@ -356,17 +280,6 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
         }
     }
 
-    /**
-     * Permanently deletes archived user accounts updated prior to a specified
-     * timestamp cutoff.
-     *
-     * Cascade deletion in the database schema automatically removes associated
-     * profile rows.
-     *
-     * @param before Cutoff [Instant]; archived users modified before this time
-     *    are deleted.
-     * @return Total number of user account rows hard deleted.
-     */
     override suspend fun hardDeleteArchived(before: Instant): Int {
         val cutoffEpoch = before.epochSeconds
         return transaction(db) {
@@ -380,19 +293,13 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
         }
     }
 
-    /**
-     * Converts an Exposed database [ResultRow] into a clean [User] domain
-     * aggregate.
-     */
     private fun ResultRow.toUser(): User {
         val userId = UserId(this[UserAccounts.id].value)
-
         val credentials = UserCredentials(
-            email = Email(this[UserAccounts.email]), username = this[UserAccounts.username]
+            email = Email(this[UserAccounts.email]),
+            username = this[UserAccounts.username],
         )
-
         val status = this[UserAccounts.status]
-
         val profile = if (this.getOrNull(UserProfiles.id) != null) {
             UserProfile(
                 firstNames = this[UserProfiles.first_names],
@@ -401,51 +308,20 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
                 ethnicity = this[UserProfiles.ethnicity],
                 gender = this[UserProfiles.gender],
                 isDisabled = this[UserProfiles.is_disabled],
-                saceNumber = this[UserProfiles.sace_number] ?: "",
+                saceNumber = this[UserProfiles.sace_number],
                 contactNumbers = this[UserProfiles.contact_numbers].map { Contact(it) },
                 contactEmails = this[UserProfiles.contact_emails].map { Email(it) },
-                jurisdiction = parseJurisdiction(this[UserProfiles.jurisdiction] ?: ""),
+                jurisdiction = EducationJurisdiction.parse(this[UserProfiles.jurisdiction] ?: ""),
                 designation = Designation.of(this[UserProfiles.designation]),
-                persalNumber = this[UserProfiles.persal_number] ?: ""
+                persalNumber = this[UserProfiles.persal_number],
             )
         } else {
             UserProfile.default()
         }
-
-        return User(
-            id = userId, credentials = credentials, profile = profile, status = status
-        )
+        return User(id = userId, credentials = credentials, profile = profile, status = status)
     }
 
     companion object {
-        /**
-         * Parses a raw jurisdiction string from the database into an
-         * [EducationJurisdiction] instance.
-         *
-         * Defaults to [EducationJurisdiction.CircuitManagementCenter] for custom
-         * district labels, or [EducationJurisdiction.Unspecified] for empty or
-         * unrecognized strings.
-         *
-         * @param value Raw string value retrieved from database `jurisdiction`
-         *    column.
-         * @return Resolved [EducationJurisdiction] domain value object.
-         */
-        fun parseJurisdiction(value: String): EducationJurisdiction = when (value) {
-            EducationJurisdiction.Unspecified.jurisdiction, "" -> EducationJurisdiction.Unspecified
-            EducationJurisdiction.HeadOffice.jurisdiction -> EducationJurisdiction.HeadOffice
-            EducationJurisdiction.District.ANE.jurisdiction -> EducationJurisdiction.District.ANE
-            EducationJurisdiction.District.ANW.jurisdiction -> EducationJurisdiction.District.ANW
-            EducationJurisdiction.District.AME.jurisdiction -> EducationJurisdiction.District.AME
-            EducationJurisdiction.District.AMW.jurisdiction -> EducationJurisdiction.District.AMW
-            EducationJurisdiction.District.BCM.jurisdiction -> EducationJurisdiction.District.BCM
-            EducationJurisdiction.District.CHE.jurisdiction -> EducationJurisdiction.District.CHE
-            EducationJurisdiction.District.CHW.jurisdiction -> EducationJurisdiction.District.CHW
-            EducationJurisdiction.District.NMB.jurisdiction -> EducationJurisdiction.District.NMB
-            EducationJurisdiction.District.JG.jurisdiction -> EducationJurisdiction.District.JG
-            EducationJurisdiction.District.SB.jurisdiction -> EducationJurisdiction.District.SB
-            EducationJurisdiction.District.ORTI.jurisdiction -> EducationJurisdiction.District.ORTI
-            EducationJurisdiction.District.ORTC.jurisdiction -> EducationJurisdiction.District.ORTC
-            else -> EducationJurisdiction.CircuitManagementCenter(value)
-        }
+        fun parseJurisdiction(value: String): EducationJurisdiction = EducationJurisdiction.parse(value)
     }
 }

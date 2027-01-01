@@ -1,103 +1,69 @@
 package za.org.ecdoe.elevate.services
 
+import za.org.ecdoe.elevate.Designation
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserStatus
 import za.org.ecdoe.elevate.aggregate.User
+import za.org.ecdoe.elevate.data.repository.DomainEventRepository
 import za.org.ecdoe.elevate.data.repository.UserRepository
 import za.org.ecdoe.elevate.dto.UpdateProfileRequest
+import za.org.ecdoe.elevate.dto.UserDirectoryPageResponse
+import za.org.ecdoe.elevate.rx.ArchivedUsersDeleted
+import za.org.ecdoe.elevate.rx.EventPublisher
+import za.org.ecdoe.elevate.rx.UserContactAdded
+import za.org.ecdoe.elevate.rx.UserCredentialsUpdated
+import za.org.ecdoe.elevate.rx.UserProfileUpdated
+import za.org.ecdoe.elevate.rx.UserStatusChanged
+import za.org.ecdoe.elevate.rx.UsersArchived
 import za.org.ecdoe.elevate.security.auth.password.PasswordHashProvider
+import za.org.ecdoe.elevate.throwable.UserDomainError
 import za.org.ecdoe.elevate.value.Email
 import za.org.ecdoe.elevate.value.UserId
+import kotlin.time.Instant
 
-/**
- * Service managing user domain operations including account querying, profile mutations,
- * account status lifecycle transitions, and secure password verification.
- *
- * All password validation methods execute in constant-time using [PasswordHashProvider.DUMMY_HASH]
- * to prevent side-channel username and email enumeration timing attacks.
- *
- * @property userRepository Repository interface for persisting and querying user accounts and profiles.
- * @property passwordHashProvider Provider for Argon2 password hashing and verification.
- *
- * @sample
- * ```kotlin
- * val userService: UserService = get()
- * val user = userService.getUserByUsername("john.doe")
- * if (user != null) {
- *     val isValid = userService.validatePassword("john.doe", "SecureP@ss123")
- * }
- * ```
- */
 internal class UserService(
     private val userRepository: UserRepository,
+    private val eventRepository: DomainEventRepository,
+    private val eventPublisher: EventPublisher,
     private val passwordHashProvider: PasswordHashProvider,
 ) {
-    // --- Query Operations ---
-
-    /**
-     * Retrieves a user aggregate by its unique [UserId].
-     *
-     * @param id The unique identifier of the user to find.
-     * @return The [User] aggregate if found, or `null` if no user exists with the given ID.
-     */
     suspend fun getUserById(id: UserId): User? = userRepository.findById(id)
-
-    /**
-     * Retrieves a user aggregate by their primary email address.
-     *
-     * @param email The [Email] value object of the user.
-     * @return The [User] aggregate if found, or `null` if no match exists.
-     */
     suspend fun getUserByEmail(email: Email): User? = userRepository.findByEmail(email)
-
-    /**
-     * Retrieves a user aggregate by their unique account username.
-     *
-     * @param username The account username string.
-     * @return The [User] aggregate if found, or `null` if no match exists.
-     */
     suspend fun getUserByUsername(username: String): User? = userRepository.findByUsername(username)
 
-    /**
-     * Efficiently retrieves a collection of users by a set of [UserId] keys.
-     *
-     * @param ids A set of unique user identifiers to query.
-     * @return A list of matching [User] aggregates, or an empty list if [ids] is empty or no matches exist.
-     */
-    suspend fun getUsersByIds(ids: Set<UserId>): List<User> {
-        if (ids.isEmpty()) return emptyList()
-        return userRepository.findByIds(ids)
-    }
+    suspend fun getUsersByIds(ids: Set<UserId>): List<User> =
+        if (ids.isEmpty()) emptyList() else userRepository.findByIds(ids)
 
-    // --- Command / Mutation Operations ---
+    suspend fun getDirectory(
+        query: String? = null,
+        status: UserStatus? = null,
+        designation: Designation? = null,
+        jurisdiction: String? = null,
+        pageSize: Int = 20,
+        page: Int = 0,
+    ): UserDirectoryPageResponse = userRepository.findDirectory(
+        query = query,
+        status = status,
+        designation = designation,
+        jurisdiction = jurisdiction,
+        pageSize = pageSize,
+        page = page,
+    )
 
-    /**
-     * Updates profile details for an existing, non-archived user.
-     *
-     * @param id The [UserId] of the user profile to update.
-     * @param updatedProfile The DTO containing updated profile fields.
-     *
-     * @throws NoSuchElementException If no user account with the specified [id] exists in the system.
-     * @throws IllegalArgumentException If the target user is archived and cannot be edited.
-     *
-     * @sample
-     * ```kotlin
-     * userService.updateProfile(
-     *     id = userId,
-     *     updatedProfile = UpdateProfileRequest(
-     *         id = userId,
-     *         first_names = listOf("Jane"),
-     *         family_name = "Doe",
-     *         // ... other profile attributes
-     *     )
-     * )
-     * ```
-     */
+    suspend fun getAccountMetadata(id: UserId): Triple<Long, Long, Boolean>? =
+        userRepository.getAccountMetadata(id)
+
     suspend fun updateProfile(id: UserId, updatedProfile: UpdateProfileRequest) {
         val existingUser = userRepository.findById(id)
-            ?: throw NoSuchElementException("Could not find a user with id:{${id.value}}")
+            ?: throw UserDomainError.UserNotFound(id)
 
-        require(!existingUser.isArchived()) { "Cannot edit an archived user's profile" }
+        if (existingUser.isArchived()) {
+            throw UserDomainError.ArchivedProfileLocked(id)
+        }
+
+        val addedContacts = updatedProfile.contact_numbers
+            ?.filterNot { it in existingUser.profile.contactNumbers }
+            .orEmpty()
 
         userRepository.upsertProfile(
             userId = id,
@@ -114,49 +80,93 @@ internal class UserService(
             contacts = updatedProfile.contact_numbers,
             emails = updatedProfile.contact_emails,
         )
+
+        val updated = userRepository.findById(id) ?: existingUser
+        eventPublisher.publish(UserProfileUpdated(id, updated.fullName))
+        eventRepository.append(
+            type = "UserProfileUpdated",
+            userId = id,
+            summary = "Profile updated for ${updated.fullName}",
+            detail = updated.profile.jurisdiction.jurisdiction,
+        )
+
+        for (contact in addedContacts) {
+            eventPublisher.publish(UserContactAdded(id, contact))
+            eventRepository.append(
+                type = "UserContactAdded",
+                userId = id,
+                summary = "Contact number added for ${updated.fullName}",
+                detail = contact.value,
+            )
+        }
     }
 
-    /**
-     * Updates primary account credentials (username and primary email) for a user account.
-     *
-     * @param id The [UserId] of the user account.
-     * @param updatedCredentials The new username and email credentials to persist.
-     */
-    suspend fun updateCredentials(id: UserId, updatedCredentials: UserCredentials) {
-        validateCredentials(updatedCredentials)
+    suspend fun updateCredentials(
+        id: UserId,
+        updatedCredentials: UserCredentials,
+        updatePasswordFlag: Boolean? = null,
+    ) {
+        validateCredentials(updatedCredentials, excludeUserId = id)
         userRepository.upsertAccount(
             id = id,
             username = updatedCredentials.username,
             email = updatedCredentials.email,
+            updatePassword = updatePasswordFlag,
+        )
+        eventPublisher.publish(
+            UserCredentialsUpdated(id, updatedCredentials.username, updatedCredentials.email.value),
+        )
+        eventRepository.append(
+            type = "UserCredentialsUpdated",
+            userId = id,
+            summary = "Credentials updated for ${updatedCredentials.username}",
+            detail = updatedCredentials.email.value,
         )
     }
 
-    // --- Status & Lifecycle Operations ---
-
-    /**
-     * Updates the operational lifecycle state of a user account (e.g., [UserStatus.Active],
-     * [UserStatus.Locked], [UserStatus.Suspended], or [UserStatus.Archived]).
-     *
-     * @param id The [UserId] of the account to update.
-     * @param status The new target [UserStatus].
-     */
     suspend fun updateUserStatus(id: UserId, status: UserStatus) {
+        val existing = userRepository.findById(id) ?: throw UserDomainError.UserNotFound(id)
+        if (existing.status == status) return
+
         userRepository.upsertAccount(id = id, status = status)
+        eventPublisher.publish(UserStatusChanged(id, existing.status, status))
+        eventRepository.append(
+            type = "UserStatusChanged",
+            userId = id,
+            summary = "Account status changed from ${existing.status} to $status for ${existing.credentials.username}",
+        )
     }
 
-    // --- Validation Helpers ---
+    suspend fun archiveUsers(ids: Set<UserId>): Int {
+        if (ids.isEmpty()) return 0
+        val count = userRepository.archiveAll(ids)
+        if (count > 0) {
+            eventPublisher.publish(UsersArchived(ids))
+            eventRepository.append(
+                type = "UsersArchived",
+                userId = ids.first(),
+                summary = "Archived $count account(s)",
+            )
+        }
+        return count
+    }
 
-    /**
-     * Validates account login credentials before persisting.
-     *
-     * @param credentials The credentials to validate.
-     * @throws IllegalArgumentException If username is blank or exceeds 64 characters.
-     */
-    suspend fun validateCredentials(credentials: UserCredentials) {
+    suspend fun hardDeleteArchived(before: Instant): Int {
+        val count = userRepository.hardDeleteArchived(before)
+        if (count > 0) {
+            eventPublisher.publish(ArchivedUsersDeleted(count))
+            eventRepository.append(
+                type = "ArchivedUsersDeleted",
+                userId = UserId(),
+                summary = "Permanently deleted $count archived account(s)",
+            )
+        }
+        return count
+    }
+
+    suspend fun validateCredentials(credentials: UserCredentials, excludeUserId: UserId? = null) {
         require(credentials.username.isNotBlank()) { "Username cannot be blank." }
         require(credentials.username.length < 65) { "Username cannot exceed 64 characters." }
-        userRepository.confirmUniqueCredentials(credentials)
+        userRepository.confirmUniqueCredentials(credentials, excludeUserId = excludeUserId)
     }
-
-
 }
