@@ -7,6 +7,8 @@ import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 import za.org.ecdoe.elevate.data.config.CpConfig
+import za.org.ecdoe.elevate.data.repository.AuthRepository
+import za.org.ecdoe.elevate.data.repository.ExposedAuthRepository
 import za.org.ecdoe.elevate.data.repository.ExposedUserRepository
 import za.org.ecdoe.elevate.data.repository.UserRepository
 import za.org.ecdoe.elevate.data.schema.SchemaEnvironment
@@ -54,6 +56,10 @@ fun dataModule() = module {
         ExposedUserRepository(ExposedDatabase)
     }
 
+    single<AuthRepository>(createdAtStart = true) {
+        ExposedAuthRepository(ExposedDatabase)
+    }
+
 }
 
 
@@ -63,4 +69,3 @@ val Scope.HikariDataSource: HikariDataSource
     get() = get<HikariDataSource>()
 val Scope.ExposedDatabase: Database
     get() = get<Database>()
-

@@ -63,7 +63,7 @@ data class UpdateProfileRequest(
     val jurisdiction: Jurisdiction?,
 
     val contact_numbers: List<Contact>?,
-    val contact_emails: List<Email?>
+    val contact_emails: List<Email>?
 
 ) {
     companion object {

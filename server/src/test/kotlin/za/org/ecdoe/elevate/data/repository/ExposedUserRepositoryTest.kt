@@ -426,39 +426,7 @@ class ExposedUserRepositoryTest : KoinTest {
         logTestSuccess("upsertProfile throws when user account does not exist")
     }
 
-    @Test
-    fun `getPasswordHash returns correct hash or null if not found`() = runTest {
-        logTestStart(
-            "getPasswordHash returns correct hash or null if not found",
-            "Verify querying password hash by UserId."
-        )
 
-        val userId = UserId(Uuid.generateV7())
-        val secretHash = "my_super_secret_hash"
-
-        logStep(1, "Creating user account with secret password hash", "userId=$userId")
-        repository.upsertAccount(
-            id = userId,
-            username = "hashuser",
-            email = Email("hash@example.com"),
-            passwordHash = secretHash,
-            status = UserStatus.Active
-        )
-
-        logStep(2, "Invoking repository.getPasswordHash(userId)")
-        val retrievedHash = repository.getPasswordHash(userId)
-
-        logVerify("Checking that retrieved password hash matches secret hash")
-        assertEquals(secretHash, retrievedHash, "Retrieved password hash must match")
-
-        logStep(3, "Invoking repository.getPasswordHash for non-existent UserId")
-        val missingHash = repository.getPasswordHash(UserId(Uuid.generateV7()))
-
-        logVerify("Asserting query for non-existent user returns null")
-        assertNull(missingHash, "Password hash query for missing user must return null")
-
-        logTestSuccess("getPasswordHash returns correct hash or null if not found")
-    }
 
     @Test
     fun `archiveAll updates multiple accounts to Archived status`() = runTest {

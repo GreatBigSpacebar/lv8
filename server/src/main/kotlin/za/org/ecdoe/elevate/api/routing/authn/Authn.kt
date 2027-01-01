@@ -18,7 +18,7 @@ import za.org.ecdoe.elevate.api.API_VERSION
 import za.org.ecdoe.elevate.dto.LoginRequest
 import za.org.ecdoe.elevate.dto.AuthResponse
 import za.org.ecdoe.elevate.dto.SignupRequest
-import za.org.ecdoe.elevate.core.services.UserService
+import za.org.ecdoe.elevate.services.UserService
 import za.org.ecdoe.elevate.sayHello
 import za.org.ecdoe.elevate.security.auth.jwt.JwtClaims
 import za.org.ecdoe.elevate.security.auth.jwt.JwtManager

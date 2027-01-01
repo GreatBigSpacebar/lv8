@@ -32,37 +32,41 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
+
 /**
  * Exposed ORM implementation of the [UserRepository] interface.
  *
- * This class provides database access and persistence operations for user accounts
- * and profile details using JetBrains Exposed framework over JDBC.
+ * This class provides database access and persistence operations for user
+ * accounts and profile details using JetBrains Exposed framework over
+ * JDBC.
  *
  * It manages two joined underlying tables:
- * - [UserAccounts]: Authentication credentials, password hash, status, and account timestamps.
- * - [UserProfiles]: Personal identity, demographic, designation, jurisdiction, and contact records.
+ * - [UserAccounts]: Authentication credentials, password hash, status, and
+ *   account timestamps.
+ * - [UserProfiles]: Personal identity, demographic, designation,
+ *   jurisdiction, and contact records.
  *
- * All operations interacting with the database are executed within explicit Exposed [transaction] blocks.
+ * All operations interacting with the database are executed within
+ * explicit Exposed [transaction] blocks.
  *
- * @property db The Exposed [Database] instance where SQL operations are executed.
+ * @property db The Exposed [Database] instance where SQL operations are
+ *    executed.
  */
 internal class ExposedUserRepository(private val db: Database) : UserRepository, KoinComponent {
 
     /**
      * Retrieves a complete [User] domain aggregate by its unique [UserId].
      *
-     * Performs a left join between [UserAccounts] and [UserProfiles] tables to fetch
-     * both account and profile metadata in a single SQL query.
+     * Performs a left join between [UserAccounts] and [UserProfiles] tables to
+     * fetch both account and profile metadata in a single SQL query.
      *
      * @param id The unique [UserId] of the target user.
-     * @return The matched [User] domain object, or `null` if no account exists with the specified ID.
+     * @return The matched [User] domain object, or `null` if no account exists
+     *    with the specified ID.
      */
     override suspend fun findById(id: UserId): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles)
-            .selectAll()
-            .where { UserAccounts.id eq id.value }
-            .singleOrNull()
-            ?.toUser()
+        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.id eq id.value }
+            .singleOrNull()?.toUser()
     }
 
     /**
@@ -71,14 +75,12 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
      * Performs a left join search matching [UserAccounts.email].
      *
      * @param email The primary account [Email] address to search for.
-     * @return The matched [User], or `null` if no user account matches the email.
+     * @return The matched [User], or `null` if no user account matches the
+     *    email.
      */
     override suspend fun findByEmail(email: Email): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles)
-            .selectAll()
-            .where { UserAccounts.email eq email.value }
-            .singleOrNull()
-            ?.toUser()
+        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.email eq email.value }
+            .singleOrNull()?.toUser()
     }
 
     /**
@@ -87,20 +89,20 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
      * Performs a left join search matching [UserAccounts.username].
      *
      * @param username The exact username string to look up.
-     * @return The matched [User], or `null` if no user account matches the username.
+     * @return The matched [User], or `null` if no user account matches the
+     *    username.
      */
     override suspend fun findByUsername(username: String): User? = transaction(db) {
-        (UserAccounts leftJoin UserProfiles)
-            .selectAll()
-            .where { UserAccounts.username eq username }
-            .singleOrNull()
-            ?.toUser()
+        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.username eq username }
+            .singleOrNull()?.toUser()
     }
 
     /**
-     * Retrieves a list of [User] aggregates matching a set of [UserId]s in a batch query.
+     * Retrieves a list of [User] aggregates matching a set of [UserId]s in a
+     * batch query.
      *
-     * Returns an empty list immediately if [ids] is empty to prevent unnecessary SQL execution.
+     * Returns an empty list immediately if [ids] is empty to prevent
+     * unnecessary SQL execution.
      *
      * @param ids Set of unique [UserId] identifiers to query.
      * @return List of matching [User] domain objects found in the database.
@@ -108,39 +110,41 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
     override suspend fun findByIds(ids: Set<UserId>): List<User> = transaction(db) {
         if (ids.isEmpty()) return@transaction emptyList()
         val uuids = ids.map { it.value }
-        (UserAccounts leftJoin UserProfiles)
-            .selectAll()
-            .where { UserAccounts.id inList uuids }
+        (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.id inList uuids }
             .map { it.toUser() }
     }
 
     /**
-     * Queries users by their lifecycle [UserStatus] with offset-based pagination support.
+     * Queries users by their lifecycle [UserStatus] with offset-based
+     * pagination support.
      *
-     * @param status The target [UserStatus] filter (e.g. [UserStatus.Active], [UserStatus.Archived]).
+     * @param status The target [UserStatus] filter (e.g. [UserStatus.Active],
+     *    [UserStatus.Archived]).
      * @param pageSize Maximum number of records to return per page.
      * @param page Zero-based page index (defaults to `0`).
-     * @return List of [User] aggregates matching the status filter for the requested page segment.
+     * @return List of [User] aggregates matching the status filter for the
+     *    requested page segment.
      */
     override suspend fun findByStatus(status: UserStatus, pageSize: Int, page: Int): List<User> =
         transaction(db) {
-            (UserAccounts leftJoin UserProfiles)
-                .selectAll()
-                .where { UserAccounts.status eq status }
-                .limit(pageSize)
-                .offset((page.coerceAtLeast(0) * pageSize).toLong())
+            (UserAccounts leftJoin UserProfiles).selectAll().where { UserAccounts.status eq status }
+                .limit(pageSize).offset((page.coerceAtLeast(0) * pageSize).toLong())
                 .map { it.toUser() }
         }
 
     /**
-     * Validates that the provided [UserCredentials] (username and email) do not conflict with existing records.
+     * Validates that the provided [UserCredentials] (username and email) do
+     * not conflict with existing records.
      *
-     * Checks both primary account emails ([UserAccounts.email]), secondary contact emails ([UserProfiles.contact_emails]),
-     * and account usernames ([UserAccounts.username]).
+     * Checks both primary account emails ([UserAccounts.email]), secondary
+     * contact emails ([UserProfiles.contact_emails]), and account usernames
+     * ([UserAccounts.username]).
      *
-     * @param credentials The [UserCredentials] containing username and email to validate.
+     * @param credentials The [UserCredentials] containing username and email
+     *    to validate.
      * @return The validated [credentials] instance if unique.
-     * @throws IllegalArgumentException If either the email address or username already exists in the database.
+     * @throws IllegalArgumentException If either the email address or username
+     *    already exists in the database.
      */
     @Throws(IllegalArgumentException::class)
     override suspend fun confirmUniqueCredentials(credentials: UserCredentials): UserCredentials {
@@ -167,16 +171,24 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
     /**
      * Creates or updates a record in the [UserAccounts] database table.
      *
-     * If an [id] is provided and an existing account is updated, only non-null parameters supplied
-     * are overwritten. If no existing row is updated (or [id] is null), a new user account row is inserted.
+     * If an [id] is provided and an existing account is updated, only non-null
+     * parameters supplied are overwritten. If no existing row is updated (or
+     * [id] is null), a new user account row is inserted.
      *
-     * @param id Optional [UserId] of the target account. If provided and found, an update is performed.
-     * @param username Account login username. Required when creating a new record.
-     * @param email Primary account [Email]. Required when creating a new record.
-     * @param passwordHash Secure hashed password string. Required when creating a new record.
-     * @param status Account lifecycle [UserStatus]. Required when creating a new record.
-     * @param updatePassword Optional flag indicating if password reset is forced on next sign in.
-     * @throws IllegalArgumentException If mandatory parameters are missing during account insertion.
+     * @param id Optional [UserId] of the target account. If provided and
+     *    found, an update is performed.
+     * @param username Account login username. Required when creating a new
+     *    record.
+     * @param email Primary account [Email]. Required when creating a new
+     *    record.
+     * @param passwordHash Secure hashed password string. Required when
+     *    creating a new record.
+     * @param status Account lifecycle [UserStatus]. Required when creating a
+     *    new record.
+     * @param updatePassword Optional flag indicating if password reset is
+     *    forced on next sign in.
+     * @throws IllegalArgumentException If mandatory parameters are missing
+     *    during account insertion.
      */
     @OptIn(ExperimentalUuidApi::class)
     override suspend fun upsertAccount(
@@ -219,12 +231,11 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
                     require(email != null)
                     require(username != null)
                     require(passwordHash != null)
-                    require(status != null)
                     it[UserAccounts.id] = id?.value ?: Uuid.generateV7()
                     it[UserAccounts.email] = email.value
                     it[UserAccounts.username] = username
                     it[UserAccounts.hash] = passwordHash
-                    it[UserAccounts.status] = status
+                    it[UserAccounts.status] = status ?: UserStatus.Active
 
                 }
             }
@@ -232,9 +243,11 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
     }
 
     /**
-     * Creates or updates a personal profile record in the [UserProfiles] table for the given user.
+     * Creates or updates a personal profile record in the [UserProfiles] table
+     * for the given user.
      *
-     * Verifies that a corresponding [UserAccounts] row exists before performing updates or inserts.
+     * Verifies that a corresponding [UserAccounts] row exists before
+     * performing updates or inserts.
      *
      * @param userId The [UserId] linking the profile to its account.
      * @param firstNames List of first/given names.
@@ -244,12 +257,14 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
      * @param gender [Gender] identification.
      * @param is_disabled Registered disability status flag.
      * @param designation Professional role [Designation].
-     * @param sace_number South African Council for Educators registration number.
+     * @param sace_number South African Council for Educators registration
+     *    number.
      * @param persal_number PERSAL government employee salary number.
      * @param jurisdiction Educational administrative [Jurisdiction] area.
      * @param contacts List of telephone contact numbers.
      * @param emails List of secondary contact email addresses.
-     * @throws IllegalArgumentException If the target user account does not exist or required fields are omitted on insert.
+     * @throws IllegalArgumentException If the target user account does not
+     *    exist or required fields are omitted on insert.
      */
     override suspend fun upsertProfile(
         userId: UserId,
@@ -311,30 +326,19 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
                     statement[UserProfiles.sace_number] = sace_number
                     statement[UserProfiles.persal_number] = persal_number
                     statement[UserProfiles.jurisdiction] = jurisdiction.jurisdiction
-                    contacts?.let { statement[UserProfiles.contact_numbers] = it.map { c -> c.value } }
+                    contacts?.let {
+                        statement[UserProfiles.contact_numbers] = it.map { c -> c.value }
+                    }
                     emails?.let { statement[UserProfiles.contact_emails] = it.map { e -> e.value } }
                 }
             }
         }
     }
 
-    /**
-     * Retrieves the stored password hash string for a user by [UserId].
-     *
-     * @param id The [UserId] of the user account.
-     * @return The password hash string, or `null` if no account is found.
-     */
-    override suspend fun getPasswordHash(id: UserId): String? {
-        return transaction(db) {
-            UserAccounts.selectAll()
-                .where { UserAccounts.id eq id.value }
-                .singleOrNull()
-                ?.get(UserAccounts.hash)
-        }
-    }
 
     /**
-     * Bulk updates account status to [UserStatus.Archived] for a set of user IDs.
+     * Bulk updates account status to [UserStatus.Archived] for a set of user
+     * IDs.
      *
      * Sets `ts_updated` to current system epoch time.
      *
@@ -353,11 +357,14 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
     }
 
     /**
-     * Permanently deletes archived user accounts updated prior to a specified timestamp cutoff.
+     * Permanently deletes archived user accounts updated prior to a specified
+     * timestamp cutoff.
      *
-     * Cascade deletion in the database schema automatically removes associated profile rows.
+     * Cascade deletion in the database schema automatically removes associated
+     * profile rows.
      *
-     * @param before Cutoff [Instant]; archived users modified before this time are deleted.
+     * @param before Cutoff [Instant]; archived users modified before this time
+     *    are deleted.
      * @return Total number of user account rows hard deleted.
      */
     override suspend fun hardDeleteArchived(before: Instant): Int {
@@ -374,14 +381,14 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
     }
 
     /**
-     * Converts an Exposed database [ResultRow] into a clean [User] domain aggregate.
+     * Converts an Exposed database [ResultRow] into a clean [User] domain
+     * aggregate.
      */
     private fun ResultRow.toUser(): User {
         val userId = UserId(this[UserAccounts.id].value)
 
         val credentials = UserCredentials(
-            email = Email(this[UserAccounts.email]),
-            username = this[UserAccounts.username]
+            email = Email(this[UserAccounts.email]), username = this[UserAccounts.username]
         )
 
         val status = this[UserAccounts.status]
@@ -406,21 +413,21 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository,
         }
 
         return User(
-            id = userId,
-            credentials = credentials,
-            profile = profile,
-            status = status
+            id = userId, credentials = credentials, profile = profile, status = status
         )
     }
 
     companion object {
         /**
-         * Parses a raw jurisdiction string from the database into an [EducationJurisdiction] instance.
+         * Parses a raw jurisdiction string from the database into an
+         * [EducationJurisdiction] instance.
          *
-         * Defaults to [EducationJurisdiction.CircuitManagementCenter] for custom district labels,
-         * or [EducationJurisdiction.Unspecified] for empty or unrecognized strings.
+         * Defaults to [EducationJurisdiction.CircuitManagementCenter] for custom
+         * district labels, or [EducationJurisdiction.Unspecified] for empty or
+         * unrecognized strings.
          *
-         * @param value Raw string value retrieved from database `jurisdiction` column.
+         * @param value Raw string value retrieved from database `jurisdiction`
+         *    column.
          * @return Resolved [EducationJurisdiction] domain value object.
          */
         fun parseJurisdiction(value: String): EducationJurisdiction = when (value) {

@@ -23,7 +23,8 @@ interface UserRepository {
     suspend fun findByStatus(status: UserStatus, pageSize: Int, page: Int = 0): List<User>
     //    validation
 
-    suspend fun getPasswordHash(id: UserId): String?
+//    @Deprecated("Moved to AuthRepository")
+//    suspend fun getPasswordHash(id: UserId): String?
 
     @Throws(IllegalArgumentException::class)
     suspend fun confirmUniqueCredentials(credentials: UserCredentials): UserCredentials

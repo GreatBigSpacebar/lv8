@@ -81,6 +81,7 @@ class DatabaseOperationsTest: KoinTest {
                 it[ethnicity] = Ethnicity.African
                 it[gender] = Gender.Male
                 it[is_disabled] = false
+                it[designation] = Designation.Unspecified.value
 
                 it[sace_number] = "1984684984"
                 it[contact_numbers] = listOf("0741236985".tel.value, "0736549512".tel.value)
