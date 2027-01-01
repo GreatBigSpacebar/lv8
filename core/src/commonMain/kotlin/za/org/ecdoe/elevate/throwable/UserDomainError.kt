@@ -30,4 +30,31 @@ sealed class UserDomainError(override val message: String?, override val cause: 
 
     data class PrerequisiteNotMet(val code: String, val missing: Set<String>) :
         UserDomainError("Cannot award $code; missing prerequisite(s): ${missing.joinToString(", ")}")
+
+    data class Forbidden(val reason: String = "You do not have permission for this action") :
+        UserDomainError(reason)
+
+    data class InvalidTransition(val from: UserStatus, val to: UserStatus) :
+        UserDomainError("Invalid account status transition from $from to $to")
+
+    data class InviteInvalid(val reason: String = "The invitation token is invalid, expired, or does not match this email address.") :
+        UserDomainError(reason)
+
+    data class RateLimited(val reason: String = "Too many attempts. Please try again later.") :
+        UserDomainError(reason)
+
+    data class SelfReviewBlocked(val reason: String = "You cannot review or approve your own evidence submission.") :
+        UserDomainError(reason)
+
+    data class LastAdminProtected(val reason: String = "Cannot remove or disable the last provincial administrator.") :
+        UserDomainError(reason)
+
+    data class PrivilegeEscalation(val reason: String = "Cannot grant a permission or scope you do not hold.") :
+        UserDomainError(reason)
+
+    data class EndpointDisabled(val reason: String = "This endpoint has been disabled for security reasons.") :
+        UserDomainError(reason)
+
+    data class UploadRejected(val reason: String) :
+        UserDomainError(reason)
 }

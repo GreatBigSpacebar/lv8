@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory
 import za.org.ecdoe.elevate.data.config.DataSourceConfig
 import za.org.ecdoe.elevate.data.repository.AuthRepository
 import za.org.ecdoe.elevate.data.repository.DomainEventRepository
+import za.org.ecdoe.elevate.data.repository.ElevatePlatformStore
 import za.org.ecdoe.elevate.data.repository.ExposedAuthRepository
 import za.org.ecdoe.elevate.data.repository.ExposedDomainEventRepository
 import za.org.ecdoe.elevate.data.repository.ExposedPortfolioRepository
@@ -24,22 +25,35 @@ import za.org.ecdoe.elevate.security.auth.password.PasswordHashProvider
 private val logger = LoggerFactory.getLogger("DataModule")
 
 fun dataModule() = module {
-    if (SchemaEnvironment.isPostgresConfigured) {
-        logger.info("Starting Elevate server in PostgreSQL mode (${SchemaEnvironment.DB_URL}).")
-        single<HikariDataSource> { DataSourceConfig.createDataSource() }
-        single<Database> { DataSourceConfig.connectAndMigrate(get()) }
-        single<UserRepository> { ExposedUserRepository(get()) }
-        single<AuthRepository> { ExposedAuthRepository(get()) }
-        single<PortfolioRepository> { ExposedPortfolioRepository(get()) }
-        single<DomainEventRepository> { ExposedDomainEventRepository(get()) }
-    } else {
-        logger.warn(
-            "PGSQL_URL / PGSQL_PW not set. Starting Elevate server in ZERO-CONFIG IN-MEMORY mode with seeded ECDOE demo accounts (sdlamini, nmokoena, tndlovu, pnaidoo, padams). Data resets on restart. Set PGSQL_URL and PGSQL_PW to use PostgreSQL.",
-        )
-        single<InMemoryElevateStore> { InMemoryElevateStore(get<PasswordHashProvider>()) }
-        single<UserRepository> { InMemoryUserRepository(get()) }
-        single<AuthRepository> { InMemoryAuthRepository(get()) }
-        single<PortfolioRepository> { InMemoryPortfolioRepository(get()) }
-        single<DomainEventRepository> { InMemoryDomainEventRepository(get()) }
+    when {
+        SchemaEnvironment.isPostgresConfigured -> {
+            logger.info("Starting Elevate server in PostgreSQL mode (${SchemaEnvironment.DB_URL}, schema=${SchemaEnvironment.SCHEMA_NAME}).")
+            single<HikariDataSource> { DataSourceConfig.createDataSource() }
+            single<Database> { DataSourceConfig.connectAndMigrate(get()) }
+            single<UserRepository> { ExposedUserRepository(get()) }
+            single<AuthRepository> { ExposedAuthRepository(get()) }
+            single<PortfolioRepository> { ExposedPortfolioRepository(get()) }
+            single<DomainEventRepository> { ExposedDomainEventRepository(get()) }
+            single<ElevatePlatformStore> { ElevatePlatformStore() }
+        }
+        SchemaEnvironment.isDemoMode -> {
+            logger.warn(
+                "ELEVATE_DEMO_MODE=true detected. Starting Elevate server in IN-MEMORY DEMO mode with seeded ECDOE accounts. Never enable this flag in production.",
+            )
+            single<InMemoryElevateStore> { InMemoryElevateStore(get<PasswordHashProvider>()) }
+            single<ElevatePlatformStore> {
+                val inMem = get<InMemoryElevateStore>()
+                ElevatePlatformStore().also { it.seedDemoRelationships(inMem.demoUsersByUsername) }
+            }
+            single<UserRepository> { InMemoryUserRepository(get()) }
+            single<AuthRepository> { InMemoryAuthRepository(get()) }
+            single<PortfolioRepository> { InMemoryPortfolioRepository(get()) }
+            single<DomainEventRepository> { InMemoryDomainEventRepository(get()) }
+        }
+        else -> {
+            throw IllegalStateException(
+                "PostgreSQL is not configured (set PGSQL_URL and PGSQL_PW) and ELEVATE_DEMO_MODE is not set to 'true'. Refusing to start with a silent in-memory fallback.",
+            )
+        }
     }
 }

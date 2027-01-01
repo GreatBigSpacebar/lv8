@@ -1,62 +1,58 @@
 # Elevate
 
-Kotlin Multiplatform + Ktor MVP for the Eastern Cape Department of Education (ECDOE) professional development, personnel profile, account lifecycle, and portfolio platform — paired with an interactive React/Vite browser **showcase** at the repository root.
+Kotlin Multiplatform + Ktor platform for the Eastern Cape Department of Education (ECDOE) professional development, personnel governance, CPTD tracking, compliance reporting, and credential verification — paired with a browser-only React/Vite **showcase** at the repository root.
 
-## Project Structure
+## Architecture
 
-- **`:core`** (`core/`) — Shared Kotlin Multiplatform domain layer: `UserAggregate`, `UserProfile`, `UserCredentials`, `UserStatus`, `Designation`, `EducationJurisdiction` (Head Office, 12 ECDOE districts, custom CMCs), RFC 5322 `EmailAddress`, `ContactNumber`, `UserId` (UUID v7), `Portfolio` / `ElevateCatalog` with certificate prerequisites, `DomainEvent`, `EventPublisher`, `UserDomainError`, `Codec`, and API DTOs.
-- **`:server`** (`server/`) — Ktor + Koin + Exposed + HikariCP + PostgreSQL + Argon2id + JWT MVP backend.
-- **`:app:shared`** (`app/shared/`) — Compose Multiplatform Material 3 MVP (Auth, Overview, Directory, Profile with archived lock, Portfolio with prerequisite validation, Activity log) driven by `ElevateStateHolder`.
+- **`:core`** (`core/`) — Shared KMP domain layer:
+  - Personnel aggregate, profile privacy redaction, `AccountLifecycle` transitions, `VerificationStatus` (`Unverified` / `Pending` / `Verified` / `Rejected`), optional `schoolEmis`, SGB educators allowed without PERSAL, case-insensitive RFC 5322 `EmailAddress`.
+  - Structured ECDOE geography (`EcdoeGeography`: 12 districts, linked CMCs, optional EMIS school catalog).
+  - Pure RBAC engine (`Grant`, `RoleKey`, `PermissionScope`: `Self` / `Circuit` / `District` / `Province`, `DefaultRoles`, `can(...)`, `SignupMode`, `AuditLogEntry`).
+  - Learning & evidence models (`AwardRecord` with verification code & revocation, `Programme`, `WorkshopSession`, `Enrollment`, `EvidenceSubmission`, indicative 150-pt 3-year `CptdCycleSummary`, `UploadPolicy`).
+  - Reporting models (`DistrictComplianceReport`, `<5` small-group suppression via `ReportingPrivacy`).
+- **`:server`** (`server/`) — Ktor + Koin + Exposed + HikariCP (`connectionInitSql` schema `search_path`) + **Flyway** (`V1`–`V3` SQL migrations) + Argon2id + JWT (`tv` token-version revocation checked on every request) + sliding-window rate limits + dev-only `.dev-outbox` email sender + malware-policy upload check + pure-Kotlin compact PDF & CSV export.
+- **`:app:shared`** (`app/shared/`) — Compose Multiplatform Material 3 client featuring shared Phase 3 UX primitives (`AsyncState`, 500ms/200ms `DelayedSpinner`, `SkeletonRow`, `TailoredEmptyState`, `ScopedErrorBanner` w/ copyable request ID, `LockedSubmitButton`, `ValidatedTextField`, `VerificationBadge`), multiplatform Ktor HTTP client (`ElevateApiClient`), and **Room 3** offline cache (`ElevateLocalDatabase` for profiles, awards, materials, and idempotent offline queue).
 - **`:app:androidApp`**, **`:app:desktopApp`**, **`:app:webApp`** — Platform entry points sharing `:app:shared`.
-- **React Showcase** (`src/`, `index.html`, `vite.config.ts`) — Browser-only showcase preview backed by `localStorage` so the MVP workflows can be explored directly inside Node.js/web preview environments.
+- **React Showcase** (`src/`, `index.html`, `vite.config.ts`) — Preview-only showcase kept so browser previews work inside Node.js environments. See [`docs/COMPOSE_UI_MIGRATION.md`](docs/COMPOSE_UI_MIGRATION.md) for how to copy any desired visual polish into Compose and remove the showcase locally.
 
-## Ktor Server MVP Endpoints
+## Key Security & Operational Defaults
 
-| Method | Path | Auth | Purpose |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/health` | Public | Health check |
-| `POST` | `/authn/signin` | Public | Verify Argon2id password, enforce `UserStatus`, issue JWT |
-| `POST` | `/authn/signup` | Public | Validate uniqueness, hash password, persist account/profile/portfolio |
-| `POST` | `/authn/signout` | Public | Sign-out confirmation |
-| `POST` | `/authn/forgot-password` | Public | Reset password by username or email |
-| `GET` | `/api/v1/user/my-user` | JWT | Current user aggregate, portfolio, and metadata |
-| `GET` | `/api/v1/user/directory` | JWT | Paginated search/filter by status, designation, jurisdiction |
-| `GET` | `/api/v1/user/{id}` | JWT | Retrieve user detail and portfolio |
-| `PUT` | `/api/v1/user/{id}/profile` | JWT | Update profile (blocked when `Archived`; emits `UserContactAdded`) |
-| `PUT` | `/api/v1/user/{id}/credentials` | JWT | Update unique username/email and `update_password` flag |
-| `PUT` | `/api/v1/user/{id}/password` | JWT | Update Argon2id password hash and clear reset flag |
-| `PUT` | `/api/v1/user/{id}/status` | JWT | Transition `UserStatus` |
-| `POST` | `/api/v1/user/archive` | JWT | Bulk archive accounts |
-| `POST` | `/api/v1/user/purge-archived` | JWT | Hard-delete archived accounts updated before cutoff epoch |
-| `GET` | `/api/v1/user/{id}/portfolio` | JWT | Fetch user portfolio |
-| `POST` / `DELETE` | `/api/v1/user/{id}/portfolio/certificates[/{code}]` | JWT | Award (with prerequisite validation) or revoke certificate |
-| `POST` / `DELETE` | `/api/v1/user/{id}/portfolio/badges[/{name}]` | JWT | Award or revoke badge |
-| `GET` | `/api/v1/catalog/certificates`, `/api/v1/catalog/badges` | Public | Certificate & badge catalogs |
-| `GET` | `/api/v1/activity` | JWT | Recent persisted domain events |
+- **No silent in-memory fallback**: `:server` requires PostgreSQL (`PGSQL_URL` and `PGSQL_PW`) **or** explicit `ELEVATE_DEMO_MODE=true`. Starting without either fails fast.
+- **First provincial admin (`--bootstrap-admin`)**: No privileged password is hardcoded. Set `ELEVATE_BOOTSTRAP_ADMIN_EMAIL`, `ELEVATE_BOOTSTRAP_ADMIN_USERNAME`, and `ELEVATE_BOOTSTRAP_ADMIN_PASSWORD` (12+ chars) and run `:server` with `--bootstrap-admin`.
+- **Token-only signup by default**: New installations default to `TOKEN_ONLY`. Invite tokens are single-use, 72-hour expiring, SHA-256-hashed at rest, and bound to the invited email address.
+- **Deferred email contract**: Set `ELEVATE_EMAIL_MODE=dev` in local development to write messages to `.dev-outbox/` (gitignored). Without it, email sends explicitly report `failed`. Raw tokens are never written to application logs.
+- **Open `/authn/forgot-password` is disabled** (`410 Gone`). Use `/authn/password-reset/request` and `/authn/password-reset/confirm` with single-use expiring tokens.
+- **JWT secret**: Required (`32+` characters in `JWT_SECRET`) whenever `ELEVATE_DEMO_MODE != true`.
+- **Post-purge retention**: Hard-deleted accounts are queued in `purge_retention_queue` for anonymisation after a maximum of 120 days.
 
-### Server Environment Variables (Optional for Local Development)
+## Key Ktor Server Endpoints
 
-You do **not** need any environment variables to run `:server` locally. When `PGSQL_URL` and `PGSQL_PW` are unset, the server automatically boots in **in-memory MVP mode** with seeded ECDOE demo accounts (`sdlamini`, `nmokoena`, `tndlovu`, `pnaidoo`, `padams`; default demo password `Elevate2027!`, overridable via `ELEVATE_DEMO_PASSWORD`). When `JWT_SECRET` is unset, a random ephemeral secret is generated per startup using `SecureRandom`.
-
-For persistent/production deployments, copy `.env.example` to `.env` and set `PGSQL_URL`, `PGSQL_PW` (plus optional `PGSQL_USR`, `SCHEMA_OWNR`, `SCHEMA_NAME`), and `JWT_SECRET` to switch automatically to PostgreSQL + Exposed. Check `GET /health` to verify whether `"storage"` is `"in-memory"` or `"postgresql"`.
+| Area | Endpoints |
+| :--- | :--- |
+| Health & Catalogs | `GET /health`, `GET /api/v1/catalog/{certificates,badges}`, `GET /api/v1/geography/{circuits,schools}`, `GET /api/v1/verify/{code}` (public QR status) |
+| Auth & Account Security | `GET /authn/signup-mode`, `POST /authn/{signin,signup,signout,signout-all,change-password,email-verify/confirm}`, `POST /authn/password-reset/{request,confirm}` (`POST /authn/forgot-password` → `410`) |
+| Personnel & Portfolio | `GET /api/v1/user/{my-user,directory,{id},{id}/portfolio}`, `PUT /api/v1/user/{id}/{profile,credentials,password,status}`, `POST /api/v1/user/{archive,purge-archived}`, `POST/DELETE /api/v1/user/{id}/portfolio/{certificates,badges}` |
+| Admin (RBAC-checked) | `GET/PUT /api/v1/admin/settings/signup-mode`, `GET/POST /api/v1/admin/invites`, `POST /api/v1/admin/invites/{id}/{resend,revoke}`, `POST/DELETE /api/v1/admin/users/{id}/roles`, `POST /api/v1/admin/users/{id}/grants`, `PUT /api/v1/admin/users/{id}/verification`, `GET /api/v1/admin/audit` |
+| Learning & Evidence | `GET/POST /api/v1/programmes`, `GET/POST /api/v1/sessions`, `POST /api/v1/sessions/{id}/{enroll,checkin}`, `GET/POST /api/v1/evidence`, `POST /api/v1/evidence/{id}/review`, `GET /api/v1/users/{id}/{awards,cptd}`, `POST /api/v1/awards/{id}/revoke` |
+| Reporting & Offline Sync | `GET /api/v1/reports/{compliance,export.csv,export.pdf}`, `POST /api/v1/sync/offline` |
 
 ## Running Locally
 
-### KMP & Ktor (requires JDK 17+, Gradle, Android SDK for Android, PostgreSQL for `:server`)
-- Server: `gradle :server:run`
-- Desktop: `gradle :app:desktopApp:run`
-- Android: `gradle :app:androidApp:assembleDebug`
-- Web (Compose Wasm/JS): `gradle :app:webApp:wasmJsBrowserDevelopmentRun`
-- Server tests: `gradle :server:test`
+### KMP & Ktor (requires JDK 17+, Gradle 9.1+, PostgreSQL 16+ for DB mode)
+1. Copy `.env.example` to `.env` and configure variables (or set `ELEVATE_DEMO_MODE=true ELEVATE_EMAIL_MODE=dev` for local demo).
+2. Bootstrap the first provincial admin (when using PostgreSQL): `gradle :server:run --args="--bootstrap-admin"`.
+3. Run server: `gradle :server:run` (runs Flyway migrations `V1`–`V3` automatically on PostgreSQL startup).
+4. Run tests: `gradle :core:jvmTest :server:test`.
+5. Run apps: `gradle :app:desktopApp:run`, `gradle :app:androidApp:assembleDebug`, or `gradle :app:webApp:wasmJsBrowserDevelopmentRun`.
+
+See [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for the automated test and compile matrix.
 
 ### React Showcase (Node.js 22 / npm)
 ```bash
 npm install
 npm run dev
 ```
-Demo showcase accounts use password `Elevate2027!`.
 
-## Notes on Restored Files
+## Verification Note
 
-- Binary files that cannot be recreated as plain text (`gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar`, `app/androidApp/src/main/res/mipmap-*/*.png`, and `compose-multiplatform.xml`) should be restored from `GreatBigSpacebar/lv8` on GitHub or regenerated with `gradle wrapper`.
-- `gradle/libs.versions.toml` and `gradle/exposed.versions.toml` were reconstructed to match the plugin and dependency aliases referenced in the original Gradle scripts; verify exact library versions against your local Maven/Gradle cache when building.
+This repository was edited inside a Node.js-only container without a JDK, Gradle runtime, Android SDK, or PostgreSQL instance. The React showcase builds and lints cleanly here, while **all Kotlin/Gradle/Room/Flyway/SQL changes must be compiled and verified locally** (or via GitHub Actions CI) with JDK 17+, Gradle 9.1+, and PostgreSQL 16.

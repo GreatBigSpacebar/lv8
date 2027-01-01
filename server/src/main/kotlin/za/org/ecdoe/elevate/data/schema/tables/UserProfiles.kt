@@ -4,6 +4,7 @@ import org.jetbrains.exposed.v1.core.ReferenceOption
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.VarCharColumnType
 import za.org.ecdoe.elevate.UserProfile
+import za.org.ecdoe.elevate.VerificationStatus
 import za.org.ecdoe.elevate.value.EducationJurisdiction
 import za.org.ecdoe.elevate.value.Ethnicity
 import za.org.ecdoe.elevate.value.Gender
@@ -15,8 +16,8 @@ object UserProfiles : Table("user_profiles") {
     val family_name = varchar(Columns.FAMILY_NAME, UserProfile.FamilyNameMaxLength)
     val date_of_birth = long(Columns.DATE_OF_BIRTH)
 
-    val ethnicity = enumeration(Columns.ETHNICITY, Ethnicity::class)
-    val gender = enumeration(Columns.GENDER, Gender::class)
+    val ethnicity = enumerationByName(Columns.ETHNICITY, 24, Ethnicity::class)
+    val gender = enumerationByName(Columns.GENDER, 24, Gender::class)
     val is_disabled = bool(Columns.DISABILITY)
 
     val designation = varchar(Columns.DESIGNATION, 24)
@@ -24,6 +25,11 @@ object UserProfiles : Table("user_profiles") {
     val persal_number = varchar(Columns.PERSAL_NUMBER, 14).uniqueIndex().nullable().default(null)
     val jurisdiction =
         varchar(Columns.JURISDICTION, EducationJurisdiction.JurisdictionMaxLength).nullable()
+    val school_emis = varchar(Columns.SCHOOL_EMIS, 20).nullable().default(null)
+    val sace_verification = enumerationByName(Columns.SACE_VERIFICATION, 20, VerificationStatus::class)
+        .default(VerificationStatus.Unverified)
+    val persal_verification = enumerationByName(Columns.PERSAL_VERIFICATION, 20, VerificationStatus::class)
+        .default(VerificationStatus.Unverified)
 
     val contact_numbers = array<String>(Columns.CONTACT_NUMBERS).default(emptyList())
     val contact_emails = array<String>(Columns.CONTACT_EMAILS).default(emptyList())
@@ -42,6 +48,9 @@ object UserProfiles : Table("user_profiles") {
         const val SACE_NUMBER = "sace_number"
         const val PERSAL_NUMBER = "persal_number"
         const val JURISDICTION = "jurisdiction"
+        const val SCHOOL_EMIS = "school_emis"
+        const val SACE_VERIFICATION = "sace_verification"
+        const val PERSAL_VERIFICATION = "persal_verification"
         const val CONTACT_NUMBERS = "contact_numbers"
         const val CONTACT_EMAILS = "contact_emails"
     }

@@ -48,6 +48,9 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
         jurisdiction: Jurisdiction? = null,
         contactNumbers: List<Contact>? = null,
         contactEmails: List<Email>? = null,
+        schoolEmis: String? = null,
+        saceVerification: za.org.ecdoe.elevate.VerificationStatus? = null,
+        persalVerification: za.org.ecdoe.elevate.VerificationStatus? = null,
     ): UserAggregate = copy(
         profile = profile.copy(
             firstNames = (firstNames ?: profile.firstNames).map { it.trim() },
@@ -62,6 +65,9 @@ data class UserAggregate @OptIn(ExperimentalUuidApi::class) constructor(
             jurisdiction = jurisdiction ?: profile.jurisdiction,
             contactNumbers = contactNumbers ?: profile.contactNumbers,
             contactEmails = contactEmails ?: profile.contactEmails,
+            schoolEmis = schoolEmis ?: profile.schoolEmis,
+            saceVerification = saceVerification ?: profile.saceVerification,
+            persalVerification = persalVerification ?: profile.persalVerification,
         ),
     )
 

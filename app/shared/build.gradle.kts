@@ -6,6 +6,7 @@ plugins {
     alias(libs.plugins.androidMultiplatformLibrary)
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
+    alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
     alias(libs.plugins.androidx.room3)
     alias(libs.plugins.koin.compiler)
@@ -46,6 +47,7 @@ kotlin {
             implementation(libs.androidx.room3.runtime.android)
             implementation(libs.androidx.room3.sqlite.wrapper)
             implementation(libs.koin.android)
+            implementation(libs.ktor.client.cio)
         }
         commonMain.dependencies {
             api(project(":core"))
@@ -64,6 +66,9 @@ kotlin {
             implementation(libs.koin.viewmodel)
             implementation(libs.jetbrains.navigation3.ui)
             implementation(libs.jetbrains.navigation3.lifecycle.viewmodel)
+            implementation(libs.ktor.client.core)
+            implementation(libs.ktor.client.contentNegotiation)
+            implementation(libs.ktor.client.serialization.json)
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
@@ -71,10 +76,15 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.androidx.sqlite.bundled.jvm)
+            implementation(libs.ktor.client.cio)
         }
         jsMain.dependencies {
             implementation(libs.wrappers.browser)
             implementation(libs.androidx.sqlite.web)
+            implementation(libs.ktor.client.js)
+        }
+        wasmJsMain.dependencies {
+            implementation(libs.ktor.client.js)
         }
     }
 }

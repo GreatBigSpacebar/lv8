@@ -35,6 +35,8 @@ dependencies {
     implementation(jetbrainsExposed.jdbc)
     implementation(libs.postgresql)
     implementation(libs.hikariCP)
+    implementation(libs.flyway.core)
+    implementation(libs.flyway.postgresql)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
 }

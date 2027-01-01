@@ -3,6 +3,7 @@ package za.org.ecdoe.elevate.data.repository
 import za.org.ecdoe.elevate.Designation
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserStatus
+import za.org.ecdoe.elevate.VerificationStatus
 import za.org.ecdoe.elevate.aggregate.User
 import za.org.ecdoe.elevate.dto.UserDirectoryPageResponse
 import za.org.ecdoe.elevate.value.Contact
@@ -57,8 +58,23 @@ interface UserRepository {
         jurisdiction: Jurisdiction?,
         contacts: List<Contact>?,
         emails: List<Email>?,
+        school_emis: String? = null,
+        sace_verification: VerificationStatus? = null,
+        persal_verification: VerificationStatus? = null,
     )
 
+    /** Atomic transactional signup creating both account and profile together. */
+    suspend fun createAccountWithProfile(
+        username: String,
+        email: Email,
+        passwordHash: String,
+        firstNames: List<String>,
+        familyName: String,
+        designation: Designation,
+        jurisdiction: Jurisdiction,
+        schoolEmis: String?,
+    ): UserId
+
     suspend fun archiveAll(id: Set<UserId>): Int
-    suspend fun hardDeleteArchived(before: Instant): Int
+    suspend fun hardDeleteArchived(before: Instant): List<UserId>
 }

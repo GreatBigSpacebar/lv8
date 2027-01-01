@@ -10,9 +10,13 @@ object SchemaEnvironment {
     val USERNAME: String = System.getenv("PGSQL_USR")?.takeIf { it.isNotBlank() } ?: "elevate_server"
     val PASSWORD: String? = System.getenv("PGSQL_PW")?.takeIf { it.isNotBlank() }
     val SCHEMA_OWNR: String = System.getenv("SCHEMA_OWNR")?.takeIf { it.isNotBlank() } ?: USERNAME
-    val SCHEMA_NAME: String = System.getenv("SCHEMA_NAME")?.takeIf { it.isNotBlank() } ?: "dev"
+    val SCHEMA_NAME: String = System.getenv("SCHEMA_NAME")?.takeIf { it.isNotBlank() } ?: "elevate"
 
-    /** True only when both PGSQL_URL and PGSQL_PW are supplied via environment variables. */
+    /** Explicit opt-in required for zero-config in-memory demo mode. */
+    val isDemoMode: Boolean
+        get() = System.getenv("ELEVATE_DEMO_MODE")?.equals("true", ignoreCase = true) == true
+
+    /** True when both PGSQL_URL and PGSQL_PW are supplied via environment variables. */
     val isPostgresConfigured: Boolean
         get() = DB_URL != null && PASSWORD != null
 

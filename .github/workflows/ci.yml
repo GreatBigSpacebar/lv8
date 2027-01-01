@@ -1,0 +1,55 @@
+name: Elevate KMP & Ktor CI
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: elevate_test
+          POSTGRES_USER: elevate_server
+          POSTGRES_PASSWORD: ci_test_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+    env:
+      ELEVATE_DEMO_MODE: "false"
+      PGSQL_URL: jdbc:postgresql://localhost:5432/elevate_test
+      PGSQL_USR: elevate_server
+      PGSQL_PW: ci_test_password
+      SCHEMA_OWNR: elevate_server
+      SCHEMA_NAME: elevate
+      JWT_SECRET: ci-only-secret-key-at-least-32-bytes-long-0123456789
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Setup Gradle 9.1.0
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.1.0"
+
+      - name: Compile and test core & server
+        run: gradle :core:jvmTest :server:test --no-daemon
+
+      - name: Compile shared, desktop, and web targets
+        run: gradle :app:shared:jvmJar :app:desktopApp:compileKotlin :app:webApp:compileKotlinWasmJs --no-daemon

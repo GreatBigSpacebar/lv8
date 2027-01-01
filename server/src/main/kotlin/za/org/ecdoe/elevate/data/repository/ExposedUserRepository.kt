@@ -6,6 +6,7 @@ import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.less
+import org.jetbrains.exposed.v1.core.lowerCase
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.stringParam
 import org.jetbrains.exposed.v1.jdbc.Database
@@ -18,8 +19,10 @@ import za.org.ecdoe.elevate.Designation
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserProfile
 import za.org.ecdoe.elevate.UserStatus
+import za.org.ecdoe.elevate.VerificationStatus
 import za.org.ecdoe.elevate.aggregate.User
 import za.org.ecdoe.elevate.data.schema.tables.UserAccounts
+import za.org.ecdoe.elevate.data.schema.tables.UserPortfolios
 import za.org.ecdoe.elevate.data.schema.tables.UserProfiles
 import za.org.ecdoe.elevate.dto.UserDirectoryPageResponse
 import za.org.ecdoe.elevate.throwable.UserDomainError
@@ -35,6 +38,7 @@ import kotlin.time.Instant
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
+@OptIn(ExperimentalUuidApi::class)
 internal class ExposedUserRepository(private val db: Database) : UserRepository {
 
     override suspend fun findById(id: UserId): User? = transaction(db) {
@@ -44,14 +48,16 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
     }
 
     override suspend fun findByEmail(email: Email): User? = transaction(db) {
+        val target = email.normalized()
         (UserAccounts leftJoin UserProfiles).selectAll()
-            .where { UserAccounts.email eq email.value }
+            .where { UserAccounts.email.lowerCase() eq target }
             .singleOrNull()?.toUser()
     }
 
     override suspend fun findByUsername(username: String): User? = transaction(db) {
+        val target = username.trim().lowercase()
         (UserAccounts leftJoin UserProfiles).selectAll()
-            .where { UserAccounts.username eq username }
+            .where { UserAccounts.username.lowerCase() eq target }
             .singleOrNull()?.toUser()
     }
 
@@ -99,7 +105,7 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
             matchesDesignation && matchesJurisdiction && matchesQuery
         }
 
-        val safePageSize = pageSize.coerceIn(1, 100)
+        val safePageSize = pageSize.coerceIn(1, 1000)
         val safePage = page.coerceAtLeast(0)
         val start = (safePage * safePageSize).coerceAtMost(filtered.size)
         val end = (start + safePageSize).coerceAtMost(filtered.size)
@@ -131,10 +137,12 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
     ): UserCredentials {
         var usernameAppearances = 0L
         var emailAppearances = 0L
+        val normEmail = credentials.email.normalized()
+        val normUsername = credentials.username.trim().lowercase()
 
         transaction(db) {
             emailAppearances = UserAccounts.selectAll().where {
-                val eqEmail = UserAccounts.email eq credentials.email.value
+                val eqEmail = UserAccounts.email.lowerCase() eq normEmail
                 if (excludeUserId != null) eqEmail and (UserAccounts.id neq excludeUserId.value) else eqEmail
             }.count() + UserProfiles.selectAll().where {
                 val eqContactEmail = stringParam(credentials.email.value) eq anyFrom(UserProfiles.contact_emails)
@@ -142,7 +150,7 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
             }.count()
 
             usernameAppearances = UserAccounts.selectAll().where {
-                val eqUser = UserAccounts.username eq credentials.username
+                val eqUser = UserAccounts.username.lowerCase() eq normUsername
                 if (excludeUserId != null) eqUser and (UserAccounts.id neq excludeUserId.value) else eqUser
             }.count()
         }
@@ -153,7 +161,6 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
         return credentials
     }
 
-    @OptIn(ExperimentalUuidApi::class)
     override suspend fun upsertAccount(
         id: UserId?,
         username: String?,
@@ -166,8 +173,8 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
 
         val updated = id?.let { uid ->
             UserAccounts.update({ UserAccounts.id eq uid.value }) { stmt ->
-                email?.let { stmt[UserAccounts.email] = it.value }
-                username?.let { stmt[UserAccounts.username] = it }
+                email?.let { stmt[UserAccounts.email] = it.normalized() }
+                username?.let { stmt[UserAccounts.username] = it.trim() }
                 passwordHash?.let { stmt[UserAccounts.hash] = it }
                 status?.let { stmt[UserAccounts.status] = it }
                 updatePassword?.let { stmt[UserAccounts.update_password] = it }
@@ -185,8 +192,8 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
             val newUuid = id?.value ?: Uuid.generateV7()
             UserAccounts.insert {
                 it[UserAccounts.id] = newUuid
-                it[UserAccounts.email] = email.value
-                it[UserAccounts.username] = username
+                it[UserAccounts.email] = email.normalized()
+                it[UserAccounts.username] = username.trim()
                 it[UserAccounts.hash] = passwordHash
                 it[UserAccounts.status] = status ?: UserStatus.Active
                 it[UserAccounts.update_password] = updatePassword ?: false
@@ -211,6 +218,9 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
         jurisdiction: Jurisdiction?,
         contacts: List<Contact>?,
         emails: List<Email>?,
+        school_emis: String?,
+        sace_verification: VerificationStatus?,
+        persal_verification: VerificationStatus?,
     ) {
         transaction(db) {
             require(UserAccounts.selectAll().where { UserAccounts.id eq userId.value }.count() > 0L) {
@@ -242,7 +252,10 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
                 if (persal_number != null) stmt[UserProfiles.persal_number] = persal_number.ifBlank { null }
                 jurisdiction?.let { stmt[UserProfiles.jurisdiction] = it.jurisdiction }
                 contacts?.let { stmt[UserProfiles.contact_numbers] = it.map { c -> c.value } }
-                emails?.let { stmt[UserProfiles.contact_emails] = it.map { e -> e.value } }
+                emails?.let { stmt[UserProfiles.contact_emails] = it.map { e -> e.normalized() } }
+                if (school_emis != null) stmt[UserProfiles.school_emis] = school_emis.ifBlank { null }
+                sace_verification?.let { stmt[UserProfiles.sace_verification] = it }
+                persal_verification?.let { stmt[UserProfiles.persal_verification] = it }
             }
 
             if (updated == 0) {
@@ -258,8 +271,11 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
                     stmt[UserProfiles.sace_number] = sace_number?.ifBlank { null }
                     stmt[UserProfiles.persal_number] = persal_number?.ifBlank { null }
                     stmt[UserProfiles.jurisdiction] = jurisdiction?.jurisdiction
+                    stmt[UserProfiles.school_emis] = school_emis?.ifBlank { null }
+                    stmt[UserProfiles.sace_verification] = sace_verification ?: VerificationStatus.Unverified
+                    stmt[UserProfiles.persal_verification] = persal_verification ?: VerificationStatus.Unverified
                     stmt[UserProfiles.contact_numbers] = contacts?.map { c -> c.value } ?: emptyList()
-                    stmt[UserProfiles.contact_emails] = emails?.map { e -> e.value } ?: emptyList()
+                    stmt[UserProfiles.contact_emails] = emails?.map { e -> e.normalized() } ?: emptyList()
                 }
             }
 
@@ -267,6 +283,58 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
                 it[UserAccounts.ts_updated] = Clock.System.now().epochSeconds
             }
         }
+    }
+
+    /** Single database transaction for signup account + profile + empty portfolio. */
+    override suspend fun createAccountWithProfile(
+        username: String,
+        email: Email,
+        passwordHash: String,
+        firstNames: List<String>,
+        familyName: String,
+        designation: Designation,
+        jurisdiction: Jurisdiction,
+        schoolEmis: String?,
+    ): UserId = transaction(db) {
+        val now = Clock.System.now().epochSeconds
+        val newUuid = Uuid.generateV7()
+
+        UserAccounts.insert {
+            it[UserAccounts.id] = newUuid
+            it[UserAccounts.email] = email.normalized()
+            it[UserAccounts.username] = username.trim()
+            it[UserAccounts.hash] = passwordHash
+            it[UserAccounts.status] = UserStatus.Active
+            it[UserAccounts.update_password] = false
+            it[UserAccounts.email_verified] = false
+            it[UserAccounts.token_version] = 1
+            it[UserAccounts.ts_created] = now
+            it[UserAccounts.ts_updated] = now
+        }
+        UserProfiles.insert { stmt ->
+            stmt[UserProfiles.id] = newUuid
+            stmt[UserProfiles.first_names] = firstNames
+            stmt[UserProfiles.family_name] = familyName
+            stmt[UserProfiles.date_of_birth] = now
+            stmt[UserProfiles.gender] = Gender.Other
+            stmt[UserProfiles.ethnicity] = Ethnicity.Other
+            stmt[UserProfiles.is_disabled] = false
+            stmt[UserProfiles.designation] = designation.value
+            stmt[UserProfiles.sace_number] = null
+            stmt[UserProfiles.persal_number] = null
+            stmt[UserProfiles.jurisdiction] = jurisdiction.jurisdiction
+            stmt[UserProfiles.school_emis] = schoolEmis?.ifBlank { null }
+            stmt[UserProfiles.sace_verification] = VerificationStatus.Unverified
+            stmt[UserProfiles.persal_verification] = VerificationStatus.Unverified
+            stmt[UserProfiles.contact_numbers] = emptyList()
+            stmt[UserProfiles.contact_emails] = emptyList()
+        }
+        UserPortfolios.insert {
+            it[UserPortfolios.user_id] = newUuid
+            it[UserPortfolios.certificates] = emptyList()
+            it[UserPortfolios.badges] = emptyList()
+        }
+        UserId(newUuid)
     }
 
     override suspend fun archiveAll(id: Set<UserId>): Int {
@@ -280,7 +348,7 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
         }
     }
 
-    override suspend fun hardDeleteArchived(before: Instant): Int {
+    override suspend fun hardDeleteArchived(before: Instant): List<UserId> {
         val cutoffEpoch = before.epochSeconds
         return transaction(db) {
             val archivedIds = UserAccounts.selectAll()
@@ -289,7 +357,8 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
 
             if (archivedIds.isNotEmpty()) {
                 UserAccounts.deleteWhere { UserAccounts.id inList archivedIds }
-            } else 0
+                archivedIds.map { UserId(it.value) }
+            } else emptyList()
         }
     }
 
@@ -314,14 +383,13 @@ internal class ExposedUserRepository(private val db: Database) : UserRepository 
                 jurisdiction = EducationJurisdiction.parse(this[UserProfiles.jurisdiction] ?: ""),
                 designation = Designation.of(this[UserProfiles.designation]),
                 persalNumber = this[UserProfiles.persal_number],
+                schoolEmis = this[UserProfiles.school_emis],
+                saceVerification = this[UserProfiles.sace_verification],
+                persalVerification = this[UserProfiles.persal_verification],
             )
         } else {
             UserProfile.default()
         }
         return User(id = userId, credentials = credentials, profile = profile, status = status)
-    }
-
-    companion object {
-        fun parseJurisdiction(value: String): EducationJurisdiction = EducationJurisdiction.parse(value)
     }
 }

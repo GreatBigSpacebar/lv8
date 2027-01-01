@@ -26,7 +26,22 @@ data class UserProfile(
 
     var contactNumbers: List<Contact>,
     var contactEmails: List<Email>,
+
+    var schoolEmis: String? = null,
+    var saceVerification: VerificationStatus = VerificationStatus.Unverified,
+    var persalVerification: VerificationStatus = VerificationStatus.Unverified,
 ) {
+    /**
+     * Returns a copy with sensitive HR/demographic fields masked when the viewer lacks
+     * `user.read_sensitive` over this user's scope.
+     */
+    fun redactedForNonPrivilegedViewer(): UserProfile = copy(
+        dateOfBirth = 0L,
+        ethnicity = Ethnicity.Other,
+        isDisabled = false,
+        persalNumber = null,
+    )
+
     companion object {
         const val FirstNameMaxLength = 20
         const val FamilyNameMaxLength = 30
@@ -44,6 +59,9 @@ data class UserProfile(
             jurisdiction = EducationJurisdiction.HeadOffice,
             contactNumbers = emptyList(),
             contactEmails = emptyList(),
+            schoolEmis = null,
+            saceVerification = VerificationStatus.Unverified,
+            persalVerification = VerificationStatus.Unverified,
         )
     }
 }

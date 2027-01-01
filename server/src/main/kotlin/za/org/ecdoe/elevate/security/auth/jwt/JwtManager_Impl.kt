@@ -4,6 +4,7 @@ import com.auth0.jwt.JWT
 import com.auth0.jwt.algorithms.Algorithm
 import com.auth0.jwt.interfaces.JWTVerifier
 import za.org.ecdoe.elevate.security.auth.jwt.JwtClaims.Companion.withCapabilities
+import za.org.ecdoe.elevate.security.auth.jwt.JwtClaims.Companion.withTokenVersion
 import za.org.ecdoe.elevate.security.auth.jwt.JwtClaims.Companion.withUserId
 import za.org.ecdoe.elevate.value.UserId
 import java.util.Date
@@ -17,7 +18,11 @@ class JwtManager_Impl(
 
     private val algorithm = Algorithm.HMAC256(secret)
 
-    override fun makeToken(userId: UserId, capabilities: List<String>): String {
+    override fun makeToken(
+        userId: UserId,
+        capabilities: List<String>,
+        tokenVersion: Int,
+    ): String {
         val nowMillis = System.currentTimeMillis()
         val expiresAt = Date(nowMillis + expiresInSeconds * 1000L)
         return JWT.create()
@@ -27,6 +32,7 @@ class JwtManager_Impl(
             .withExpiresAt(expiresAt)
             .withUserId(userId)
             .withCapabilities(capabilities)
+            .withTokenVersion(tokenVersion)
             .sign(algorithm)
     }
 

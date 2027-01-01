@@ -20,3 +20,9 @@ node_modules/
 /.artifacts/
 /.runwenv/
 /env.md
+.env
+.env.*
+!.env.example
+.dev-outbox/
+.uploads/
+

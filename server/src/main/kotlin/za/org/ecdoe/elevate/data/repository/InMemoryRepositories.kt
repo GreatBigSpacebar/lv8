@@ -7,6 +7,7 @@ import za.org.ecdoe.elevate.Portfolio
 import za.org.ecdoe.elevate.UserCredentials
 import za.org.ecdoe.elevate.UserProfile
 import za.org.ecdoe.elevate.UserStatus
+import za.org.ecdoe.elevate.VerificationStatus
 import za.org.ecdoe.elevate.aggregate.User
 import za.org.ecdoe.elevate.dto.UserDirectoryPageResponse
 import za.org.ecdoe.elevate.rx.DomainEventRecord
@@ -33,17 +34,26 @@ internal data class StoredAccountRecord(
 )
 
 /**
- * Thread-safe in-memory store used automatically when PGSQL_URL / PGSQL_PW are not set.
- * Allows running the Ktor MVP immediately with zero external setup.
+ * Thread-safe in-memory store used ONLY when ELEVATE_DEMO_MODE=true or inside unit tests.
  */
 @OptIn(ExperimentalUuidApi::class)
-internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) {
+internal class InMemoryElevateStore(
+    passwordHashProvider: PasswordHashProvider,
+    seedDemoUsers: Boolean = true,
+) {
     val mutex = Mutex()
     val accounts = linkedMapOf<UserId, StoredAccountRecord>()
     val portfolios = linkedMapOf<UserId, Portfolio>()
     val events = mutableListOf<DomainEventRecord>()
+    val demoUsersByUsername = mutableMapOf<String, UserId>()
 
     init {
+        if (seedDemoUsers) {
+            seed(passwordHashProvider)
+        }
+    }
+
+    private fun seed(passwordHashProvider: PasswordHashProvider) {
         val now = Clock.System.now().epochSeconds
         val day = 86400L
         val demoPass = System.getenv("ELEVATE_DEMO_PASSWORD")?.takeIf { it.isNotBlank() } ?: "Elevate2027!"
@@ -65,6 +75,9 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
                 jurisdiction = EducationJurisdiction.HeadOffice,
                 contactNumbers = listOf(Contact("+27825158949"), Contact("0406084200")),
                 contactEmails = listOf(Email("s.dlamini.personal@example.org")),
+                schoolEmis = null,
+                saceVerification = VerificationStatus.Verified,
+                persalVerification = VerificationStatus.Verified,
             ),
             status = UserStatus.Active,
         )
@@ -81,9 +94,12 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
                 designation = Designation.Educator.DOE,
                 saceNumber = "13490122",
                 persalNumber = "77219083",
-                jurisdiction = EducationJurisdiction.District.BCM,
+                jurisdiction = EducationJurisdiction.CircuitManagementCenter("East London Central CMC"),
                 contactNumbers = listOf(Contact("+27834129004")),
                 contactEmails = emptyList(),
+                schoolEmis = "200200101",
+                saceVerification = VerificationStatus.Verified,
+                persalVerification = VerificationStatus.Verified,
             ),
             status = UserStatus.Active,
         )
@@ -97,12 +113,15 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
                 ethnicity = Ethnicity.African,
                 gender = Gender.Male,
                 isDisabled = false,
-                designation = Designation.Educator.DOE,
+                designation = Designation.Educator.SGB,
                 saceNumber = "10884321",
-                persalNumber = "62049177",
-                jurisdiction = EducationJurisdiction.District.ANE,
+                persalNumber = null, // SGB educator without PERSAL allowed
+                jurisdiction = EducationJurisdiction.CircuitManagementCenter("Mbizana CMC"),
                 contactNumbers = listOf(Contact("0724418209")),
                 contactEmails = emptyList(),
+                schoolEmis = "200500203",
+                saceVerification = VerificationStatus.Pending,
+                persalVerification = VerificationStatus.Unverified,
             ),
             status = UserStatus.Active,
         )
@@ -122,6 +141,9 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
                 jurisdiction = EducationJurisdiction.District.ORTC,
                 contactNumbers = listOf(Contact("+27795542108")),
                 contactEmails = emptyList(),
+                schoolEmis = "200600178",
+                saceVerification = VerificationStatus.Verified,
+                persalVerification = VerificationStatus.Unverified,
             ),
             status = UserStatus.Locked,
         )
@@ -141,6 +163,9 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
                 jurisdiction = EducationJurisdiction.District.SB,
                 contactNumbers = listOf(Contact("+27827714500")),
                 contactEmails = emptyList(),
+                schoolEmis = "200400319",
+                saceVerification = VerificationStatus.Verified,
+                persalVerification = VerificationStatus.Verified,
             ),
             status = UserStatus.Archived,
         )
@@ -150,6 +175,12 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
         accounts[thabo.id] = StoredAccountRecord(thabo, demoHash, now - day * 120, now - day * 7, true)
         accounts[priya.id] = StoredAccountRecord(priya, demoHash, now - day * 200, now - day * 5, false)
         accounts[pieter.id] = StoredAccountRecord(pieter, demoHash, now - day * 420, now - day * 95, false)
+
+        demoUsersByUsername["sdlamini"] = sipho.id
+        demoUsersByUsername["nmokoena"] = nandi.id
+        demoUsersByUsername["tndlovu"] = thabo.id
+        demoUsersByUsername["pnaidoo"] = priya.id
+        demoUsersByUsername["padams"] = pieter.id
 
         portfolios[sipho.id] = Portfolio(
             sipho.id,
@@ -176,23 +207,6 @@ internal class InMemoryElevateStore(passwordHashProvider: PasswordHashProvider) 
             listOf("EC-FND-101", "EC-CUR-201"),
             listOf("SACE Verified Educator", "Assessment Moderator"),
         )
-
-        events += DomainEventRecord(
-            id = Uuid.generateV7().toString(),
-            type = "CertificateAwarded",
-            userId = sipho.id.toString(),
-            timestamp = now - day * 3,
-            summary = "Certificate EC-LED-202 awarded to Sipho John Dlamini",
-            detail = "Circuit Instructional Leadership",
-        )
-        events += DomainEventRecord(
-            id = Uuid.generateV7().toString(),
-            type = "UsersArchived",
-            userId = pieter.id.toString(),
-            timestamp = now - day * 95,
-            summary = "Account padams archived",
-            detail = "Profile edits locked; read-only recovery sign-in allowed",
-        )
     }
 }
 
@@ -203,14 +217,15 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
     }
 
     override suspend fun findByEmail(email: Email): User? = store.mutex.withLock {
+        val target = email.normalized()
         store.accounts.values.firstOrNull {
-            it.user.credentials.email.value.equals(email.value, ignoreCase = true)
+            it.user.credentials.email.normalized() == target
         }?.user
     }
 
     override suspend fun findByUsername(username: String): User? = store.mutex.withLock {
         store.accounts.values.firstOrNull {
-            it.user.credentials.username.equals(username, ignoreCase = true)
+            it.user.credentials.username.equals(username.trim(), ignoreCase = true)
         }?.user
     }
 
@@ -251,7 +266,7 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
             matchesStatus && matchesDesignation && matchesJurisdiction && matchesQuery
         }
 
-        val safePageSize = pageSize.coerceIn(1, 100)
+        val safePageSize = pageSize.coerceIn(1, 1000)
         val safePage = page.coerceAtLeast(0)
         val start = (safePage * safePageSize).coerceAtMost(filtered.size)
         val end = (start + safePageSize).coerceAtMost(filtered.size)
@@ -273,16 +288,16 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
         credentials: UserCredentials,
         excludeUserId: UserId?,
     ): UserCredentials = store.mutex.withLock {
-        val targetEmail = credentials.email.value.lowercase()
-        val targetUsername = credentials.username.lowercase()
+        val targetEmail = credentials.email.normalized()
+        val targetUsername = credentials.username.trim().lowercase()
 
         for ((id, rec) in store.accounts) {
             if (id == excludeUserId) continue
             if (rec.user.credentials.username.lowercase() == targetUsername) {
                 throw UserDomainError.UsernameAlreadyExists(credentials.username)
             }
-            if (rec.user.credentials.email.value.lowercase() == targetEmail ||
-                rec.user.profile.contactEmails.any { it.value.lowercase() == targetEmail }
+            if (rec.user.credentials.email.normalized() == targetEmail ||
+                rec.user.profile.contactEmails.any { it.normalized() == targetEmail }
             ) {
                 throw UserDomainError.EmailAlreadyExists(credentials.email)
             }
@@ -305,8 +320,8 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
         if (existing != null) {
             val updatedUser = existing.user.copy(
                 credentials = existing.user.credentials.copy(
-                    username = username ?: existing.user.credentials.username,
-                    email = email ?: existing.user.credentials.email,
+                    username = username?.trim() ?: existing.user.credentials.username,
+                    email = email?.let { Email(it.normalized()) } ?: existing.user.credentials.email,
                 ),
                 status = status ?: existing.user.status,
             )
@@ -323,7 +338,7 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
 
             val newUser = User(
                 id = targetId,
-                credentials = UserCredentials(email = email, username = username),
+                credentials = UserCredentials(email = Email(email.normalized()), username = username.trim()),
                 profile = UserProfile.default(),
                 status = status ?: UserStatus.Active,
             )
@@ -352,6 +367,9 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
         jurisdiction: Jurisdiction?,
         contacts: List<Contact>?,
         emails: List<Email>?,
+        school_emis: String?,
+        sace_verification: VerificationStatus?,
+        persal_verification: VerificationStatus?,
     ) = store.mutex.withLock {
         val existing = store.accounts[userId]
             ?: throw IllegalArgumentException("Attempting to create profile for an account that does not exist.")
@@ -382,11 +400,43 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
             jurisdiction = jurisdiction,
             contactNumbers = contacts,
             contactEmails = emails,
+            schoolEmis = if (school_emis != null) school_emis.ifBlank { null } else existing.user.profile.schoolEmis,
+            saceVerification = sace_verification,
+            persalVerification = persal_verification,
         )
         store.accounts[userId] = existing.copy(
             user = updatedUser,
             tsUpdated = Clock.System.now().epochSeconds,
         )
+    }
+
+    override suspend fun createAccountWithProfile(
+        username: String,
+        email: Email,
+        passwordHash: String,
+        firstNames: List<String>,
+        familyName: String,
+        designation: Designation,
+        jurisdiction: Jurisdiction,
+        schoolEmis: String?,
+    ): UserId = store.mutex.withLock {
+        val now = Clock.System.now().epochSeconds
+        val newId = UserId(Uuid.generateV7())
+        val newUser = User(
+            id = newId,
+            credentials = UserCredentials(email = Email(email.normalized()), username = username.trim()),
+            profile = UserProfile.default().copy(
+                firstNames = firstNames,
+                familyName = familyName,
+                designation = designation,
+                jurisdiction = jurisdiction,
+                schoolEmis = schoolEmis?.ifBlank { null },
+            ),
+            status = UserStatus.Active,
+        )
+        store.accounts[newId] = StoredAccountRecord(newUser, passwordHash, now, now, false)
+        store.portfolios[newId] = Portfolio(newId, emptyList(), emptyList())
+        newId
     }
 
     override suspend fun archiveAll(id: Set<UserId>): Int = store.mutex.withLock {
@@ -405,7 +455,7 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
         count
     }
 
-    override suspend fun hardDeleteArchived(before: Instant): Int = store.mutex.withLock {
+    override suspend fun hardDeleteArchived(before: Instant): List<UserId> = store.mutex.withLock {
         val cutoff = before.epochSeconds
         val toDelete = store.accounts.entries
             .filter { it.value.user.status == UserStatus.Archived && it.value.tsUpdated < cutoff }
@@ -414,7 +464,7 @@ internal class InMemoryUserRepository(private val store: InMemoryElevateStore) :
             store.accounts.remove(uid)
             store.portfolios.remove(uid)
         }
-        toDelete.size
+        toDelete
     }
 }
 
@@ -425,13 +475,14 @@ internal class InMemoryAuthRepository(private val store: InMemoryElevateStore) :
 
     override suspend fun getPasswordHash(username: String): String? = store.mutex.withLock {
         store.accounts.values.firstOrNull {
-            it.user.credentials.username.equals(username, ignoreCase = true)
+            it.user.credentials.username.equals(username.trim(), ignoreCase = true)
         }?.passwordHash
     }
 
     override suspend fun getPasswordHash(email: Email): String? = store.mutex.withLock {
+        val norm = email.normalized()
         store.accounts.values.firstOrNull {
-            it.user.credentials.email.value.equals(email.value, ignoreCase = true)
+            it.user.credentials.email.normalized() == norm
         }?.passwordHash
     }
 

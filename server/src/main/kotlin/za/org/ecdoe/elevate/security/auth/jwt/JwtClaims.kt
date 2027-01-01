@@ -7,6 +7,7 @@ sealed class JwtClaims {
     object Claim {
         const val USER_ID = "uid"
         const val CAPABILITIES = "cap"
+        const val TOKEN_VERSION = "tv"
     }
 
     companion object {
@@ -15,5 +16,8 @@ sealed class JwtClaims {
 
         fun JWTCreator.Builder.withCapabilities(capabilities: List<String>): JWTCreator.Builder =
             this.withClaim(Claim.CAPABILITIES, capabilities)
+
+        fun JWTCreator.Builder.withTokenVersion(version: Int): JWTCreator.Builder =
+            this.withClaim(Claim.TOKEN_VERSION, version)
     }
 }
