@@ -36,4 +36,17 @@ dependencies {
     implementation(libs.postgresql)
     implementation(libs.hikariCP)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
+}
+
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-opt-in=kotlin.uuid.ExperimentalUuidApi")
+    }
+}
+
+koinCompiler {
+    userLogs = true
+    debugLogs = false
+    unsafeDslChecks = false
 }

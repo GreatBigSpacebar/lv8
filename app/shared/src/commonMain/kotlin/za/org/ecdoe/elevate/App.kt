@@ -46,7 +46,6 @@ import za.org.ecdoe.elevate.state.AuthMode
 import za.org.ecdoe.elevate.state.ElevateStateHolder
 import za.org.ecdoe.elevate.state.ElevateTab
 import za.org.ecdoe.elevate.state.ElevateUiState
-import za.org.ecdoe.elevate.value.EducationJurisdiction
 
 private val ElevateColors = lightColorScheme(
     primary = Color(0xFF0F4C5C),

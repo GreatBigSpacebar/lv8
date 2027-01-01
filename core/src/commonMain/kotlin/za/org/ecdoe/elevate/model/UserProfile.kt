@@ -7,8 +7,6 @@ import za.org.ecdoe.elevate.value.Email
 import za.org.ecdoe.elevate.value.Ethnicity
 import za.org.ecdoe.elevate.value.Gender
 import za.org.ecdoe.elevate.value.Jurisdiction
-import za.org.ecdoe.elevate.value.email
-import za.org.ecdoe.elevate.value.tel
 import kotlin.time.Clock
 
 @Serializable

@@ -141,7 +141,11 @@ fun Routing.userRouting() {
                 val req = call.receive<UpdateProfileRequest>()
                 get<UserService>().updateProfile(userId, req)
                 val updated = get<UserService>().getUserById(userId)
-                call.respond(HttpStatusCode.OK, updated ?: mapOf("message" to "Profile updated"))
+                if (updated != null) {
+                    call.respond(HttpStatusCode.OK, updated)
+                } else {
+                    call.respond(HttpStatusCode.OK, mapOf("message" to "Profile updated"))
+                }
             }
 
             put("/{id}/credentials") {

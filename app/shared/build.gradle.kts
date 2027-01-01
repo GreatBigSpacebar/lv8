@@ -42,7 +42,6 @@ kotlin {
     sourceSets {
         androidMain.dependencies {
             implementation(libs.compose.uiToolingPreview)
-            implementation(libs.compose.uiTooling)
             implementation(libs.androidx.sqlite.bundled.android)
             implementation(libs.androidx.room3.runtime.android)
             implementation(libs.androidx.room3.sqlite.wrapper)

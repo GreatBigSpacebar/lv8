@@ -3,7 +3,9 @@ package za.org.ecdoe.elevate.data.schema.tables
 import org.jetbrains.exposed.v1.core.dao.id.UuidTable
 import za.org.ecdoe.elevate.UserStatus
 import kotlin.time.Clock
+import kotlin.uuid.ExperimentalUuidApi
 
+@OptIn(ExperimentalUuidApi::class)
 object UserAccounts : UuidTable("user_accounts") {
     val email = varchar(Columns.EMAIL, 254).uniqueIndex()
     val username = varchar(Columns.USERNAME, 64).uniqueIndex()
